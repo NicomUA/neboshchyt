@@ -7,7 +7,7 @@ use gpui_kit::component::{
 
 use super::*;
 use skyshield_components::controls::{
-  button::{ActionButtonStyle, BackButtonVariant, action_button, back_button},
+  button::{BackButtonVariant, back_button, tutorial_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
   segmented::SegmentedControl,
@@ -324,17 +324,20 @@ impl MobileSkyShield {
     )
     .on_click(cx.listener(|this, _, _, cx| this.close_settings(cx)));
 
+    let tutorial = tutorial_button(
+      "m-settings-restart-tutorial",
+      t!("settings.start_tutorial").to_string(),
+      palette,
+    )
+    .on_click(cx.listener(|this, _, _, cx| this.launch_tutorial(cx)));
+
     panel_scroll("settings-scroll")
       .child(
         panel_column()
           .when(wide, |column| {
             column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
           })
-          .child(panel_heading(
-            palette,
-            t!("settings.title").to_string(),
-            back,
-          ))
+          .child(panel_heading(palette, t!("settings.title").to_string(), back).child(tutorial))
           .child(
             div()
               .w_full()
@@ -430,23 +433,7 @@ impl MobileSkyShield {
                       }
                     }
                     rows
-                  }))
-                  .child(
-                    div().py(px(8.0)).child(
-                      action_button(
-                        "m-settings-restart-tutorial",
-                        t!("settings.start_tutorial").to_string(),
-                        ActionButtonStyle::modal(palette)
-                          .bg(palette.surface)
-                          .text_color(palette.foreground)
-                          .border(false)
-                          .full_width(true),
-                      )
-                      .hover(move |style| style.bg(rgb(palette.surface_elevated)))
-                      .active(move |style| style.bg(rgb(palette.surface_elevated)))
-                      .on_click(cx.listener(|this, _, _, cx| this.launch_tutorial(cx))),
-                    ),
-                  ),
+                  })),
               ),
           ),
       )

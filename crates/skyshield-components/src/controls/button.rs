@@ -61,6 +61,19 @@ pub fn back_button(
   }
 }
 
+pub fn tutorial_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
+  Button::new(id)
+    .outline()
+    .size(px(44.0))
+    .flex_none()
+    .p(px(0.0))
+    .rounded(px(12.0))
+    .bg(rgb(palette.background))
+    .border_color(rgba(border_strong(palette.muted)))
+    .accessibility_label(label)
+    .children(mission_icon(MissionIcon::Tutorial, 24.0, palette))
+}
+
 pub struct ActionButtonStyle {
   min_height: Option<f32>,
   height: Option<f32>,

@@ -248,6 +248,7 @@ fn every_theme_matches_bundled_design_tokens() {
 fn mission_panel_icons_are_available() {
   for icon in [
     MissionIcon::Back,
+    MissionIcon::Tutorial,
     MissionIcon::Training,
     MissionIcon::Patrol,
     MissionIcon::Night,

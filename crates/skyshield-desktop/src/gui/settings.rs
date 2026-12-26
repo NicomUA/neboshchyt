@@ -7,7 +7,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder;
 
 use skyshield_components::controls::{
-  button::{BackButtonVariant, back_button},
+  button::{BackButtonVariant, back_button, tutorial_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
   segmented::SegmentedControl,
@@ -271,17 +271,20 @@ impl SkyShieldApp {
       this.close_settings(window, cx);
     }));
 
+    let tutorial = tutorial_button(
+      "settings-restart-tutorial",
+      t!("settings.start_tutorial").to_string(),
+      palette,
+    )
+    .on_click(cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx)));
+
     panel_scroll("settings-scroll")
       .child(
         panel_column()
           .when(wide, |column| {
             column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
           })
-          .child(panel_heading(
-            palette,
-            t!("settings.title").to_string(),
-            back,
-          ))
+          .child(panel_heading(palette, t!("settings.title").to_string(), back).child(tutorial))
           .child(
             div()
               .w_full()
@@ -387,31 +390,7 @@ impl SkyShieldApp {
                       cx.notify();
                     }));
                     setting_row(palette).child(toggle)
-                  })
-                  .child(
-                    div().py(px(8.0)).child(
-                      Button::new("settings-restart-tutorial")
-                        .custom(
-                          ButtonCustomVariant::new(cx)
-                            .color(rgb(palette.surface).into())
-                            .foreground(rgb(palette.foreground).into())
-                            .hover(rgb(palette.surface_elevated).into())
-                            .active(rgb(palette.surface_elevated).into()),
-                        )
-                        .w_full()
-                        .h(px(44.0))
-                        .rounded(px(10.0))
-                        .border_1()
-                        .border_color(rgba(border_strong(palette.accent)))
-                        .text_sm()
-                        .text_color(rgb(palette.foreground))
-                        .font_weight(FontWeight::BOLD)
-                        .label(t!("settings.start_tutorial").to_string())
-                        .on_click(
-                          cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx)),
-                        ),
-                    ),
-                  ),
+                  }),
               ),
           ),
       )

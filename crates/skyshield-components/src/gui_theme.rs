@@ -95,6 +95,7 @@ pub fn stat_emoji(kind: StatEmoji, size: f32) -> Img {
 #[derive(Clone, Copy)]
 pub enum MissionIcon {
   Back,
+  Tutorial,
   Training,
   Patrol,
   Night,
@@ -129,6 +130,7 @@ pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option
     }
     let bytes: &[u8] = match kind {
       MissionIcon::Back => icon!("back"),
+      MissionIcon::Tutorial => icon!("tutorial"),
       MissionIcon::Night => icon!("night"),
       MissionIcon::LastLine => icon!("radar"),
       MissionIcon::Check => icon!("check"),
