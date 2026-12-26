@@ -30,6 +30,7 @@ impl SkyShieldApp {
       .border_color(rgb(palette.hot))
       .text_lg()
       .text_color(rgb(palette.hot))
+      .font(mission_assets::icon_font())
       .cursor_pointer()
       .child("↺")
       .tooltip(|window, cx| {

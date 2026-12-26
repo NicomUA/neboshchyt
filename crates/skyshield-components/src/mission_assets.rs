@@ -658,6 +658,19 @@ pub fn register_font(cx: &mut gpui_kit::App) {
   }
 }
 
+/// Font face for glyphs missing from Neboshchyt Pixel. Android only loads a
+/// small system font set, so without an explicit chain missing glyphs render
+/// blank there.
+pub fn icon_font() -> gpui::Font {
+  gpui::Font {
+    fallbacks: Some(gpui::FontFallbacks::from_fonts(vec![
+      "Roboto".into(),
+      "Noto Sans".into(),
+    ])),
+    ..gpui::font("Neboshchyt Pixel")
+  }
+}
+
 const SPLASH_LOGO: f32 = 142.0;
 pub const MENU_LOGO: f32 = 94.0;
 const BRAND_GAP: f32 = 12.0;
