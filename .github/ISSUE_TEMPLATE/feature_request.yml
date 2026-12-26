@@ -1,70 +1,28 @@
-name: "💡 Feature Request"
-description: Suggest an improvement or a new feature.
-title: "[FEATURE] "
+name: "💡 Idea"
+description: Suggest an improvement to Sky Shield.
+title: "[IDEA] "
 labels:
   - type:feature
 body:
   - type: markdown
     attributes:
-      value: |
-        Suggest an improvement for SKY SHIELD.
-        Keep the existing game concept and core mechanics in mind.
-
-  - type: dropdown
-    id: category
-    attributes:
-      label: Category
-      options:
-        - Gameplay
-        - UI/UX
-        - Audio
-        - Visual design
-        - Accessibility
-        - Performance
-        - Other
-    validations:
-      required: true
-
-  - type: dropdown
-    id: platform
-    attributes:
-      label: Target platform
-      options:
-        - Android
-        - Desktop
-        - CLI/TUI
-        - Shared
-    validations:
-      required: true
-
+      value: Issues and attachments are public. Do not include personal information or credentials.
   - type: textarea
-    id: problem
-    attributes:
-      label: Problem or opportunity
-      description: What could be improved?
-    validations:
-      required: true
-
-  - type: textarea
-    id: proposal
+    id: message
     attributes:
       label: Proposed solution
-      description: Describe your idea.
     validations:
       required: true
-
-  - type: textarea
-    id: benefit
+  - type: input
+    id: platform
     attributes:
-      label: Expected benefit
-      description: How would this improve the game?
-    validations:
-      required: false
-
-  - type: textarea
-    id: references
+      label: Platform (optional)
+      placeholder: Android, iOS, desktop, or CLI
+  - type: input
+    id: device
     attributes:
-      label: References or examples
-      description: Add screenshots, links or examples if relevant.
-    validations:
-      required: false
+      label: Device (optional)
+  - type: input
+    id: version
+    attributes:
+      label: Game version (optional)

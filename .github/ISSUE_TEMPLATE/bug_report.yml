@@ -1,129 +1,39 @@
-name: "🐛 Bug Report"
-description: Report a confirmed or reproducible problem in SKY SHIELD.
-title: "[BUG] "
+name: "🐛 Problem"
+description: Report a problem in Sky Shield.
+title: "[PROBLEM] "
 labels:
   - type:bug
 body:
   - type: markdown
     attributes:
-      value: |
-        Report a problem found during testing.
-        Do not include personal information or private credentials.
-
-  - type: dropdown
+      value: Issues and attachments are public. Do not include personal information or credentials.
+  - type: textarea
+    id: message
+    attributes:
+      label: Problem description
+      description: Describe the problem and, if possible, how to reproduce it.
+    validations:
+      required: true
+  - type: input
     id: platform
     attributes:
-      label: Platform
-      options:
-        - iOS
-        - Android
-        - Desktop
-        - CLI/TUI
-        - Shared
-    validations:
-      required: true
-
+      label: Platform (optional)
+      placeholder: Android, iOS, desktop, or CLI
   - type: input
-    id: game_version
+    id: os
     attributes:
-      label: Game version
-      description: "Example: 0.3.7 (35)"
-      placeholder: "Version / build number"
-    validations:
-      required: true
-
+      label: OS version (optional)
+      placeholder: Android 15, Windows 11, etc.
   - type: input
     id: device
     attributes:
-      label: Device
-      description: Device model or desktop hardware.
-      placeholder: "Example: Google Pixel 8"
-    validations:
-      required: false
-
+      label: Device (optional)
   - type: input
-    id: os_version
+    id: version
     attributes:
-      label: Operating system
-      placeholder: "Example: Android 15 / Windows 11"
-    validations:
-      required: false
-
-  - type: dropdown
-    id: severity
-    attributes:
-      label: Severity
-      options:
-        - Critical - crash or game cannot be used
-        - High - major functionality affected
-        - Medium - functionality partially affected
-        - Low - minor issue
-    validations:
-      required: true
-
+      label: Game version (optional)
   - type: textarea
-    id: description
+    id: screenshot
     attributes:
-      label: Problem description
-      description: Describe what happened.
-      placeholder: "What is wrong?"
-    validations:
-      required: true
-
-  - type: textarea
-    id: reproduction
-    attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. Open the game
-        2. Start a session
-        3. Perform the action
-        4. Observe the problem
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected behavior
-      placeholder: "What should happen?"
-    validations:
-      required: true
-
-  - type: textarea
-    id: actual
-    attributes:
-      label: Actual behavior
-      placeholder: "What actually happens?"
-    validations:
-      required: true
-
-  - type: dropdown
-    id: frequency
-    attributes:
-      label: Reproducibility
-      options:
-        - Always
-        - Frequently
-        - Sometimes
-        - Happened once
-        - Unable to reproduce
-    validations:
-      required: true
-
-  - type: textarea
-    id: attachments
-    attributes:
-      label: Screenshots, videos or logs
-      description: Attach files if available. Remove personal data first.
-      placeholder: "Drag and drop attachments here."
-    validations:
-      required: false
-
-  - type: textarea
-    id: additional
-    attributes:
-      label: Additional information
-      render: text
-    validations:
-      required: false
+      label: Screenshot (optional)
+      description: Drag and drop a screenshot here. Remove private information first.
