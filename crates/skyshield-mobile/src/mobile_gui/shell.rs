@@ -1,12 +1,11 @@
 use super::*;
 
 impl MobileSkyShield {
-  pub(super) fn morph_scroll_offset(&self, to_game: bool) -> f32 {
-    if to_game {
-      0.0
-    } else {
-      f32::from(self.playing_scroll.offset().y)
-    }
+  pub(super) fn morph_scroll_offsets(&self) -> (f32, f32) {
+    (
+      f32::from(self.menu_scroll.offset().y),
+      f32::from(self.playing_scroll.offset().y),
+    )
   }
 
   pub(super) fn render_screen(
@@ -25,7 +24,7 @@ impl MobileSkyShield {
           .splash_frame
           .filter(|_| !reduced_motion)
           .map(|frame| frame.elapsed()),
-        bottom_inset(),
+        0.0,
         self.app.transition.is_some(),
         reduced_motion,
       ),
@@ -46,13 +45,11 @@ impl MobileSkyShield {
   ) -> gpui::AnyElement {
     if trans.is_morph(&self.app.screen) {
       let to_game = matches!(trans.target, Screen::Playing);
-      let logo = mission_assets::menu_logo_slot(available.0);
+      let (menu_offset, game_offset) = self.morph_scroll_offsets();
+      let (logo_cx, logo_cy, logo_radius) = mission_assets::menu_logo_slot(available.0);
+      let logo = (logo_cx, logo_cy + menu_offset, logo_radius);
       let (game_cx, game_cy, game_size) = self.playing_radar_slot(available);
-      let game = (
-        game_cx,
-        game_cy + self.morph_scroll_offset(to_game),
-        game_size * 0.5,
-      );
+      let game = (game_cx, game_cy + game_offset, game_size * 0.5);
       let (from, to) = if to_game { (logo, game) } else { (game, logo) };
       let sweep_angle = (-std::f32::consts::FRAC_PI_4
         + trans.started.elapsed().as_secs_f32() * 1.5)

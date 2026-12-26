@@ -5,6 +5,7 @@ use skyshield_components::controls::button::{BackButtonVariant, back_button};
 impl SkyShieldApp {
   pub(super) fn render_stats(
     &self,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
@@ -43,6 +44,7 @@ impl SkyShieldApp {
       .child(skyshield_components::screens::stats::content(
         &self.app,
         palette,
+        available,
         panel_heading(palette, t!("stats.title").to_string(), back),
         reset,
       ))

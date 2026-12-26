@@ -278,6 +278,12 @@ impl MobileSkyShield {
               .into_any_element()
           })),
         )
+        .child(
+          div()
+            .text_sm()
+            .text_color(rgb(palette.foreground))
+            .child(t!("settings.orientation_note").to_string()),
+        )
     });
 
     let current_track = self.app.settings.ambient_track;
@@ -623,7 +629,7 @@ pub(super) fn panel_scroll(id: &'static str) -> gpui::Stateful<gpui::Div> {
     .items_center()
     .px(px(12.0))
     .pt(px(16.0))
-    .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
+    .pb(px(16.0 + VERSION_BADGE_CLEARANCE))
 }
 
 pub(super) use skyshield_components::screens::panels::{panel_column, panel_heading};

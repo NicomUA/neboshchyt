@@ -275,7 +275,7 @@ impl MobileSkyShield {
       .flex_1()
       .w_full()
       .min_h_0()
-      .mb(px(bottom_inset()))
+      .track_scroll(&self.menu_scroll)
       .overflow_y_scroll()
       .flex()
       .flex_col()

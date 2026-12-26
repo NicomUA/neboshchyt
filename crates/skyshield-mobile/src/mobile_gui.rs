@@ -80,6 +80,7 @@ pub struct MobileSkyShield {
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
+  menu_scroll: ScrollHandle,
   playing_scroll: ScrollHandle,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -191,6 +192,7 @@ impl MobileSkyShield {
       time_slider,
       confirm_stats_reset: false,
       flight: None,
+      menu_scroll: ScrollHandle::new(),
       playing_scroll: ScrollHandle::new(),
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
@@ -565,6 +567,36 @@ fn bottom_inset() -> f32 {
   }
 }
 
+fn horizontal_insets() -> (f32, f32) {
+  #[cfg(target_os = "android")]
+  {
+    gpui_mobile::android::jni::platform()
+      .and_then(|platform| platform.primary_window())
+      .map(|window| {
+        let insets = window.safe_area_insets_logical();
+        (insets.left, insets.right)
+      })
+      .unwrap_or((0.0, 0.0))
+  }
+  #[cfg(target_os = "ios")]
+  {
+    let (_, _, left, right) = gpui_mobile::safe_area_insets();
+    (left, right)
+  }
+  #[cfg(not(any(target_os = "android", target_os = "ios")))]
+  {
+    (0.0, 0.0)
+  }
+}
+
+fn safe_size(viewport: (f32, f32), insets: (f32, f32, f32, f32)) -> (f32, f32) {
+  let (top, bottom, left, right) = insets;
+  (
+    (viewport.0 - left - right).max(0.0),
+    (viewport.1 - top - bottom).max(0.0),
+  )
+}
+
 impl MobileSkyShield {
   // Whether Android hasn't reported its status bar inset yet.
   fn waiting_for_insets(&self) -> bool {
@@ -692,7 +724,9 @@ impl Render for MobileSkyShield {
     let top_pad = status_bar_inset() + 8.0;
     let viewport = window.viewport_size();
     let raw_viewport = (f32::from(viewport.width), f32::from(viewport.height));
-    let available = (raw_viewport.0, raw_viewport.1 - top_pad - bottom_inset());
+    let bottom = bottom_inset();
+    let (left, right) = horizontal_insets();
+    let available = safe_size(raw_viewport, (top_pad, bottom, left, right));
     let body = match &self.app.transition {
       Some(trans) => self.render_transition(trans, available, palette, cx),
       None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
@@ -740,6 +774,9 @@ impl Render for MobileSkyShield {
           .flex()
           .flex_col()
           .pt(px(top_pad))
+          .pb(px(bottom))
+          .pl(px(left))
+          .pr(px(right))
           .child(body),
       );
 
@@ -750,8 +787,8 @@ impl Render for MobileSkyShield {
       app = app.child(
         div()
           .absolute()
-          .right(px(8.0))
-          .bottom(px(8.0 + bottom_inset()))
+          .right(px(8.0 + right))
+          .bottom(px(8.0 + bottom))
           .child(skyshield_components::version_badge::version_badge(palette)),
       );
     }
@@ -789,7 +826,7 @@ impl Render for MobileSkyShield {
         div()
           .absolute()
           .top(px(top_pad))
-          .right(px(12.0))
+          .right(px(12.0 + right))
           .max_w(px(300.0))
           .child(achievements::toast(id, palette)),
       );

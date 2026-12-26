@@ -132,7 +132,7 @@ impl MobileSkyShield {
           mission_assets::page_padding(width)
         }))
         .pt(px(PLAY_TOP_PAD))
-        .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
+        .pb(px(16.0 + VERSION_BADGE_CLEARANCE))
         .child(content),
     );
 

@@ -75,13 +75,7 @@ impl MobileSkyShield {
       )
       .into_any_element();
     skyshield_components::screens::result::result_modal(
-      palette,
-      mission,
-      won,
-      overlay,
-      12.0 + bottom_inset(),
-      None,
-      actions,
+      palette, mission, won, overlay, 12.0, None, actions,
     )
   }
 

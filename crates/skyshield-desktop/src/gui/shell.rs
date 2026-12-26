@@ -84,7 +84,7 @@ impl SkyShieldApp {
   pub(super) fn render_screen(
     &self,
     screen: &Screen,
-    width: f32,
+    available: (f32, f32),
     palette: GuiPalette,
     fade: ScreenFade,
     cx: &mut Context<Self>,
@@ -101,33 +101,42 @@ impl SkyShieldApp {
         self.app.transition.is_some(),
         reduced_motion,
       ),
-      Screen::Menu { selected } => self.render_menu(palette, *selected, cx, fade),
-      Screen::Playing => self.render_playing(width, palette, cx, fade),
-      Screen::Stats => self.render_stats(palette, cx),
+      Screen::Menu { selected } => self.render_menu(palette, *selected, available, cx, fade),
+      Screen::Playing => self.render_playing(available, palette, cx, fade),
+      Screen::Stats => self.render_stats(available, palette, cx),
       Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),
-      Screen::Settings => self.render_settings(palette, cx),
+      Screen::Settings => self.render_settings(available, palette, cx),
     }
+  }
+
+  pub(super) fn morph_scroll_offsets(&self) -> (f32, f32) {
+    (
+      f32::from(self.menu_scroll.offset().y),
+      f32::from(self.playing_scroll.offset().y),
+    )
   }
 
   pub(super) fn render_transition(
     &self,
     trans: &Transition,
-    width: f32,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> AnyElement {
     if trans.is_morph(&self.app.screen) {
       let to_game = matches!(trans.target, Screen::Playing);
-      let logo = mission_assets::menu_logo_slot(width);
-      let (game_cx, game_cy, game_size) = self.playing_radar_slot(width);
-      let game = (game_cx, game_cy, game_size * 0.5);
+      let (menu_offset, game_offset) = self.morph_scroll_offsets();
+      let (logo_cx, logo_cy, logo_radius) = mission_assets::menu_logo_slot(available.0);
+      let logo = (logo_cx, logo_cy + menu_offset, logo_radius);
+      let (game_cx, game_cy, game_size) = self.playing_radar_slot(available);
+      let game = (game_cx, game_cy + game_offset, game_size * 0.5);
       let (from, to) = if to_game { (logo, game) } else { (game, logo) };
       let sweep_angle = (-std::f32::consts::FRAC_PI_4
         + trans.started.elapsed().as_secs_f32() * 1.5)
         % std::f32::consts::TAU;
       let radar = mission_assets::radar_morph(palette, from, to, to_game, sweep_angle);
-      let source = self.render_screen(&self.app.screen, width, palette, ScreenFade::Out, cx);
-      let destination = self.render_screen(&trans.target, width, palette, ScreenFade::In, cx);
+      let source = self.render_screen(&self.app.screen, available, palette, ScreenFade::Out, cx);
+      let destination = self.render_screen(&trans.target, available, palette, ScreenFade::In, cx);
       return div()
         .relative()
         .flex_1()
@@ -168,7 +177,7 @@ impl SkyShieldApp {
         .size_full()
         .flex()
         .flex_col()
-        .child(self.render_screen(screen, width, palette, fade, cx));
+        .child(self.render_screen(screen, available, palette, fade, cx));
       if splash {
         let progress = trans.splash_flight();
         content
@@ -217,7 +226,7 @@ impl SkyShieldApp {
       )
       .children(
         (splash && !trans.is_finished(&self.app.screen))
-          .then(|| mission_assets::flying_brand(palette, trans.splash_flight())),
+          .then(|| mission_assets::flying_brand(palette, trans.splash_flight(), available)),
       )
       .into_any_element()
   }

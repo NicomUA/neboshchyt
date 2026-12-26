@@ -16,6 +16,18 @@ fn test_state(settings: PathBuf, stats: PathBuf) -> skyshield_core::app::AppStat
   )
 }
 
+#[test]
+fn safe_size_accounts_for_all_insets_and_clamps_to_zero() {
+  assert_eq!(
+    super::safe_size((800.0, 500.0), (20.0, 10.0, 50.0, 30.0)),
+    (720.0, 470.0)
+  );
+  assert_eq!(
+    super::safe_size((10.0, 10.0), (8.0, 8.0, 8.0, 8.0)),
+    (0.0, 0.0)
+  );
+}
+
 #[gpui::test]
 fn starting_a_game_resets_gameplay_scroll(cx: &mut gpui::TestAppContext) {
   use gpui::{point, px, size};
@@ -36,7 +48,7 @@ fn starting_a_game_resets_gameplay_scroll(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn reverse_radar_morph_uses_gameplay_scroll_offset(cx: &mut gpui::TestAppContext) {
+fn radar_morph_uses_home_and_gameplay_scroll_offsets(cx: &mut gpui::TestAppContext) {
   use gpui::{point, px, size};
 
   cx.update(gpui_kit::init);
@@ -46,10 +58,10 @@ fn reverse_radar_morph_uses_gameplay_scroll_offset(cx: &mut gpui::TestAppContext
   });
   window
     .update(cx, |game, _, _| {
-      assert_eq!(game.morph_scroll_offset(false), 0.0);
+      assert_eq!(game.morph_scroll_offsets(), (0.0, 0.0));
+      game.menu_scroll.set_offset(point(px(0.0), px(-30.0)));
       game.playing_scroll.set_offset(point(px(0.0), px(-72.0)));
-      assert_eq!(game.morph_scroll_offset(false), -72.0);
-      assert_eq!(game.morph_scroll_offset(true), 0.0);
+      assert_eq!(game.morph_scroll_offsets(), (-30.0, -72.0));
     })
     .unwrap();
   let _ = std::fs::remove_dir_all(dir);

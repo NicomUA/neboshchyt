@@ -4,6 +4,7 @@ use gpui_kit::component::{
   button::{Button, ButtonCustomVariant, ButtonVariants},
   select::{SelectEvent, SelectState},
 };
+use gpui_kit::prelude::FluentBuilder;
 
 use skyshield_components::controls::{
   button::{BackButtonVariant, back_button},
@@ -152,7 +153,13 @@ impl SkyShieldApp {
     state
   }
 
-  pub(super) fn render_settings(&self, palette: GuiPalette, cx: &mut Context<Self>) -> AnyElement {
+  pub(super) fn render_settings(
+    &self,
+    available: (f32, f32),
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> AnyElement {
+    let wide = mission_assets::wide_layout(available.0, available.1);
     let control_height = 46.0;
     let language_label = t!("settings.language").to_string();
     let language_row = div()
@@ -267,104 +274,143 @@ impl SkyShieldApp {
     panel_scroll("settings-scroll")
       .child(
         panel_column()
+          .when(wide, |column| {
+            column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
+          })
           .child(panel_heading(
             palette,
             t!("settings.title").to_string(),
             back,
           ))
-          .child(language_row)
-          .child(appearance_switcher)
-          .child(theme_grid)
-          .child(div().flex().flex_col().children({
-            let mut rows = Vec::new();
-            for (id, enabled) in [
-              ("settings.ambient_sound", self.app.settings.ambient_sound),
-              ("settings.sound_effects", self.app.settings.audio_enabled),
-              ("settings.reduced_motion", self.app.settings.reduced_motion),
-            ] {
-              use skyshield_core::audio::Availability;
-
-              let audio = id != "settings.reduced_motion";
-              let music = id == "settings.ambient_sound";
-              let label = t!(id).to_string();
-              let suffix = match self.app.audio_availability() {
-                Availability::Checking if audio => Some("settings.audio_checking"),
-                Availability::Unavailable if audio => Some("settings.audio_unavailable"),
-                _ => None,
-              };
-              let switch_label =
-                suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
-              let toggle = switch_row(
-                id,
-                if audio {
-                  String::new()
-                } else {
-                  switch_label.clone()
-                },
-                enabled && suffix.is_none(),
-                palette,
-                self.app.settings.reduced_motion,
-                cx,
-              )
-              .accessibility_label(switch_label.clone())
-              .disabled(suffix.is_some())
-              .on_click(cx.listener(move |this, _, _, cx| {
-                if audio {
-                  this.app.toggle_audio_setting(music);
-                } else {
-                  this.app.settings.reduced_motion = !enabled;
-                  this.app.persist_settings();
-                }
-                cx.notify();
-              }));
-
-              let row = setting_row(palette);
-              let row = if audio {
-                row.py(px(6.0)).child(slider_control_layout(
-                  super::volume::volume_control(
-                    &self.volume_sliders[usize::from(!music)],
-                    switch_label,
-                    enabled,
-                    suffix.is_none(),
-                    palette,
-                    cx,
-                  ),
-                  toggle.w(px(48.0)).flex_none(),
-                  40.0,
-                ))
-              } else {
-                row.child(toggle)
-              };
-              rows.push(row);
-              if id == "settings.ambient_sound"
-                && let Some(picker) = ambient_track_row.take()
-              {
-                rows.push(picker);
-              }
-            }
-            rows
-          }))
           .child(
-            div().py(px(8.0)).child(
-              Button::new("settings-restart-tutorial")
-                .custom(
-                  ButtonCustomVariant::new(cx)
-                    .color(rgb(palette.surface).into())
-                    .foreground(rgb(palette.foreground).into())
-                    .hover(rgb(palette.surface_elevated).into())
-                    .active(rgb(palette.surface_elevated).into()),
-                )
-                .w_full()
-                .h(px(44.0))
-                .rounded(px(10.0))
-                .border_1()
-                .border_color(rgba(border_strong(palette.accent)))
-                .text_sm()
-                .text_color(rgb(palette.foreground))
-                .font_weight(FontWeight::BOLD)
-                .label(t!("settings.start_tutorial").to_string())
-                .on_click(cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx))),
-            ),
+            div()
+              .w_full()
+              .flex()
+              .when(!wide, |layout| layout.flex_col())
+              .gap(px(mission_assets::WIDE_GAP))
+              .child(
+                div()
+                  .id("settings-left-column")
+                  .when(wide, |column| column.flex_1().min_w_0())
+                  .flex()
+                  .flex_col()
+                  .gap(px(12.0))
+                  .child(language_row)
+                  .child(appearance_switcher)
+                  .child(theme_grid),
+              )
+              .child(
+                div()
+                  .id("settings-right-column")
+                  .when(wide, |column| column.flex_1().min_w_0())
+                  .flex()
+                  .flex_col()
+                  .gap(px(12.0))
+                  .child(
+                    div()
+                      .flex()
+                      .flex_col()
+                      .gap(px(6.0))
+                      .child(section_label(t!("settings.sound").to_string(), palette))
+                      .child(div().flex().flex_col().children({
+                        let mut rows = Vec::new();
+                        for (id, enabled) in [
+                          ("settings.ambient_sound", self.app.settings.ambient_sound),
+                          ("settings.sound_effects", self.app.settings.audio_enabled),
+                        ] {
+                          use skyshield_core::audio::Availability;
+
+                          let music = id == "settings.ambient_sound";
+                          let label = t!(id).to_string();
+                          let suffix = match self.app.audio_availability() {
+                            Availability::Checking => Some("settings.audio_checking"),
+                            Availability::Unavailable => Some("settings.audio_unavailable"),
+                            _ => None,
+                          };
+                          let switch_label = suffix
+                            .map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+                          let toggle = switch_row(
+                            id,
+                            String::new(),
+                            enabled && suffix.is_none(),
+                            palette,
+                            self.app.settings.reduced_motion,
+                            cx,
+                          )
+                          .accessibility_label(switch_label.clone())
+                          .disabled(suffix.is_some())
+                          .on_click(cx.listener(
+                            move |this, _, _, cx| {
+                              this.app.toggle_audio_setting(music);
+                              cx.notify();
+                            },
+                          ));
+
+                          rows.push(
+                            setting_row(palette).py(px(6.0)).child(slider_control_layout(
+                              super::volume::volume_control(
+                                &self.volume_sliders[usize::from(!music)],
+                                switch_label,
+                                enabled,
+                                suffix.is_none(),
+                                palette,
+                                cx,
+                              ),
+                              toggle.w(px(48.0)).flex_none(),
+                              40.0,
+                            )),
+                          );
+                          if music && let Some(picker) = ambient_track_row.take() {
+                            rows.push(picker);
+                          }
+                        }
+                        rows
+                      })),
+                  )
+                  .child({
+                    let label = t!("settings.reduced_motion").to_string();
+                    let enabled = self.app.settings.reduced_motion;
+                    let toggle = switch_row(
+                      "settings.reduced_motion",
+                      label.clone(),
+                      enabled,
+                      palette,
+                      enabled,
+                      cx,
+                    )
+                    .accessibility_label(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                      this.app.settings.reduced_motion = !enabled;
+                      this.app.persist_settings();
+                      cx.notify();
+                    }));
+                    setting_row(palette).child(toggle)
+                  })
+                  .child(
+                    div().py(px(8.0)).child(
+                      Button::new("settings-restart-tutorial")
+                        .custom(
+                          ButtonCustomVariant::new(cx)
+                            .color(rgb(palette.surface).into())
+                            .foreground(rgb(palette.foreground).into())
+                            .hover(rgb(palette.surface_elevated).into())
+                            .active(rgb(palette.surface_elevated).into()),
+                        )
+                        .w_full()
+                        .h(px(44.0))
+                        .rounded(px(10.0))
+                        .border_1()
+                        .border_color(rgba(border_strong(palette.accent)))
+                        .text_sm()
+                        .text_color(rgb(palette.foreground))
+                        .font_weight(FontWeight::BOLD)
+                        .label(t!("settings.start_tutorial").to_string())
+                        .on_click(
+                          cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx)),
+                        ),
+                    ),
+                  ),
+              ),
           ),
       )
       .into_any_element()

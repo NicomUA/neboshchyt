@@ -4,8 +4,8 @@ import android.content.pm.ActivityInfo;
 
 final class TabletOrientation {
 
-  static boolean isTablet(int smallestWidthDp) {
-    return smallestWidthDp >= 600;
+  static boolean isTablet(int widthPixels, int heightPixels, float density) {
+    return Math.min(widthPixels, heightPixels) / density >= 600;
   }
 
   static int requestedOrientation(boolean tablet, int preference) {

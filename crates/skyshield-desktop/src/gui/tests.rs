@@ -52,6 +52,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     win_selected: 0,
     confirm_quit: false,
     flight: None,
+    menu_scroll: ScrollHandle::new(),
     playing_scroll: ScrollHandle::new(),
     candidate_selected: None,
     candidate_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -77,6 +78,21 @@ fn open(
     build(app, window, cx)
   });
   (window, settings, stats, dir)
+}
+
+#[gpui::test]
+fn radar_morph_uses_home_and_gameplay_scroll_offsets(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let (window, _, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-morph-scroll");
+  window
+    .update(cx, |game, _, _| {
+      assert_eq!(game.morph_scroll_offsets(), (0.0, 0.0));
+      game.menu_scroll.set_offset(point(px(0.0), px(-30.0)));
+      game.playing_scroll.set_offset(point(px(0.0), px(-72.0)));
+      assert_eq!(game.morph_scroll_offsets(), (-30.0, -72.0));
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
 }
 
 fn draw(visual: &mut VisualTestContext) {
@@ -805,6 +821,14 @@ fn tutorial_spotlight_tracks_radar_after_resize(cx: &mut TestAppContext) {
   assert!(after.origin.x >= px(0.0) && after.origin.x + after.size.width <= px(760.0));
   assert!(after.origin.y >= px(0.0) && after.origin.y + after.size.height <= px(1000.0));
   assert!((f32::from(before.center().x) - 233.0).abs() < 1.0);
-  assert!((f32::from(after.center().x) - 380.0).abs() < 1.0);
+  window
+    .update(&mut visual, |game, _, _| {
+      let (x, y, diameter) = game.playing_radar_slot((760.0, 966.0));
+      let scroll = game.playing_scroll.offset().y;
+      assert!((f32::from(after.center().x) - x).abs() < 1.0);
+      assert!((f32::from(after.center().y - scroll) - 34.0 - y).abs() < 1.0);
+      assert!((f32::from(after.size.width) - diameter).abs() < 1.0);
+    })
+    .unwrap();
   let _ = std::fs::remove_dir_all(dir);
 }

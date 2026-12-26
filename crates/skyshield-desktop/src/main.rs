@@ -75,7 +75,7 @@ fn main() {
       cx.set_app_identity(APP_ID, &app_name);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
-      let bounds = Bounds::centered(None, size(px(466.0), px(912.0)), cx);
+      let bounds = Bounds::centered(None, size(px(1100.0), px(900.0)), cx);
       #[cfg(target_os = "linux")]
       let window_icon = window_icon();
       #[cfg(not(target_os = "linux"))]

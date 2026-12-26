@@ -83,6 +83,7 @@ pub struct SkyShieldApp {
   win_selected: usize,
   confirm_quit: bool,
   flight: Option<GuessFlight>,
+  menu_scroll: ScrollHandle,
   playing_scroll: ScrollHandle,
   candidate_selected: Option<usize>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
@@ -133,6 +134,7 @@ impl SkyShieldApp {
       win_selected: 0,
       confirm_quit: false,
       flight: None,
+      menu_scroll: ScrollHandle::new(),
       playing_scroll: ScrollHandle::new(),
       candidate_selected: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -675,9 +677,16 @@ impl Render for SkyShieldApp {
 
     let viewport_size = window.viewport_size();
     let width = f32::from(viewport_size.width);
+    let height = f32::from(viewport_size.height) - 34.0;
     let body = match &self.app.transition {
-      Some(trans) => self.render_transition(trans, width, palette, cx),
-      None => self.render_screen(&self.app.screen, width, palette, ScreenFade::None, cx),
+      Some(trans) => self.render_transition(trans, (width, height), palette, cx),
+      None => self.render_screen(
+        &self.app.screen,
+        (width, height),
+        palette,
+        ScreenFade::None,
+        cx,
+      ),
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {

@@ -7,7 +7,7 @@ use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_butto
 impl SkyShieldApp {
   pub(super) fn render_playing(
     &self,
-    width: f32,
+    (width, height): (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
     fade: ScreenFade,
@@ -42,7 +42,8 @@ impl SkyShieldApp {
     } else {
       Some(mission.elapsed(Instant::now()).as_secs_f32())
     };
-    let radar_size = self.playing_radar_slot(width).2.min(398.0);
+    let wide = mission_assets::wide_layout(width, height);
+    let radar_size = self.playing_radar_slot((width, height)).2;
     let countdown_bounds = self.countdown_bounds.clone();
     let attempts = self.track_bounds(
       mission_assets::attempt_meter(mission, palette, move |bounds| {
@@ -59,6 +60,63 @@ impl SkyShieldApp {
       self.candidates_bounds.clone(),
     );
 
+    let radar = div().w_full().flex().justify_center().child(
+      self.track_bounds(
+        div()
+          .size(px(radar_size))
+          .child(mission_assets::radar(
+            mission,
+            radar_size,
+            palette,
+            movement_time,
+            fx,
+            progress,
+          ))
+          .into_any_element(),
+        self.radar_bounds.clone(),
+      ),
+    );
+    let content = if wide {
+      div()
+        .w_full()
+        .max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
+        .flex()
+        .gap(px(mission_assets::WIDE_GAP))
+        .child(
+          div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(CONTENT_GAP))
+            .child(mode_pill)
+            .child(radar)
+            .child(attempts),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(CONTENT_GAP))
+            .child(numberline_card)
+            .child(candidates_panel),
+        )
+    } else {
+      div()
+        .w_full()
+        .max_w(px(398.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(CONTENT_GAP))
+        .child(mode_pill)
+        .child(radar)
+        .child(attempts)
+        .child(numberline_card)
+        .child(candidates_panel)
+    };
     let scroll = div()
       .id("playing-scroll")
       .relative()
@@ -69,40 +127,14 @@ impl SkyShieldApp {
       .flex()
       .flex_col()
       .items_center()
-      .px(px(mission_assets::page_padding(width)))
+      .px(px(if wide {
+        12.0
+      } else {
+        mission_assets::page_padding(width)
+      }))
       .pt(px(PLAY_TOP_PAD))
       .pb(px(28.0))
-      .child(
-        div()
-          .w_full()
-          .max_w(px(398.0))
-          .flex_none()
-          .flex()
-          .flex_col()
-          .gap(px(CONTENT_GAP))
-          .child(mode_pill)
-          .child(
-            div().w_full().flex().justify_center().child(
-              self.track_bounds(
-                div()
-                  .size(px(radar_size))
-                  .child(mission_assets::radar(
-                    mission,
-                    radar_size,
-                    palette,
-                    movement_time,
-                    fx,
-                    progress,
-                  ))
-                  .into_any_element(),
-                self.radar_bounds.clone(),
-              ),
-            ),
-          )
-          .child(attempts)
-          .child(numberline_card)
-          .child(candidates_panel),
-      );
+      .child(content);
 
     let mut page = div()
       .relative()
@@ -145,10 +177,22 @@ impl SkyShieldApp {
     }
   }
 
-  pub(super) fn playing_radar_slot(&self, width: f32) -> (f32, f32, f32) {
-    let size = mission_assets::radar_size(width).min(398.0);
+  pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {
+    let wide = mission_assets::wide_layout(width, height);
+    let size = if wide {
+      (((width - 24.0).min(mission_assets::WIDE_CONTENT_WIDTH) - mission_assets::WIDE_GAP) * 0.5)
+        .min(340.0)
+        .min((height - 150.0).max(1.0))
+    } else {
+      mission_assets::radar_size(width).min(398.0)
+    };
     let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + CONTENT_GAP + size * 0.5;
-    (width * 0.5, cy, size)
+    let cx = if wide {
+      mission_assets::wide_column_center(width)
+    } else {
+      width * 0.5
+    };
+    (cx, cy, size)
   }
 
   fn render_numberline(

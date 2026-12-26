@@ -9,6 +9,7 @@ impl SkyShieldApp {
     &self,
     palette: GuiPalette,
     selected: usize,
+    available: (f32, f32),
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> AnyElement {
@@ -26,45 +27,41 @@ impl SkyShieldApp {
         .menu_frame
         .map_or(Duration::ZERO, |frame| frame.elapsed())
     });
-    let mut content = div()
-      .w_full()
-      .max_w(px(398.0))
-      .h_full()
-      .min_h(px(mission_assets::MENU_MIN_HEIGHT))
+    let wide = mission_assets::wide_layout(available.0, available.1);
+    let brand = div()
+      .relative()
+      .flex_none()
+      .min_h(px(218.0))
+      .pt(px(mission_assets::MENU_BRAND_TOP))
+      .pb(px(40.0))
       .flex()
       .flex_col()
-      .gap(px(12.0))
+      .items_center()
       .child(
         div()
-          .relative()
-          .flex_none()
-          .min_h(px(246.0))
-          .pt(px(mission_assets::MENU_BRAND_TOP))
-          .pb(px(68.0))
-          .flex()
-          .flex_col()
-          .items_center()
-          .child(
-            div()
-              .absolute()
-              .bottom_0()
-              .left_0()
-              .right_0()
-              .opacity(reveal(0).1)
-              .child(mission_assets::home_city(palette, city_elapsed)),
+          .absolute()
+          .bottom_0()
+          .left_0()
+          .right_0()
+          .opacity(reveal(0).1)
+          .child(mission_assets::home_city(palette, city_elapsed)),
+      )
+      .child(
+        div()
+          .opacity(
+            if intro.is_some_and(|transition| transition.splash_flight() < 1.0) {
+              0.0
+            } else {
+              1.0
+            },
           )
-          .child(
-            div()
-              .opacity(
-                if intro.is_some_and(|transition| transition.splash_flight() < 1.0) {
-                  0.0
-                } else {
-                  1.0
-                },
-              )
-              .child(mission_assets::brand(palette, false)),
-          ),
+          .child(mission_assets::brand(palette, false)),
       );
+    let mut cards = div()
+      .w_full()
+      .grid()
+      .grid_cols(if wide { 2 } else { 1 })
+      .gap(px(12.0));
 
     for (index, level) in Level::ALL.into_iter().enumerate() {
       let config = MissionConfig::preset(level);
@@ -79,12 +76,11 @@ impl SkyShieldApp {
         .attempt_budget
         .map_or_else(|| "∞".into(), |n| n.to_string());
       let (stripe, opacity) = reveal(index);
-      content = content.child(
+      cards = cards.child(
         div()
           .relative()
           .h(px(mission_assets::MENU_CARD_MAX_HEIGHT))
-          .min_h(px(mission_assets::MENU_CARD_MIN_HEIGHT))
-          .flex_shrink(1.0)
+          .flex_none()
           .child(
             div()
               .opacity(opacity)
@@ -172,7 +168,14 @@ impl SkyShieldApp {
     let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
       action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
     };
-    let content = content.child(div().flex_1().min_h(px(0.0)));
+
+    let content = div()
+      .w_full()
+      .flex()
+      .flex_col()
+      .gap(px(12.0))
+      .child(brand)
+      .child(cards);
     let content = content.child(
       div()
         .opacity(footer_opacity)
@@ -213,6 +216,13 @@ impl SkyShieldApp {
         .w_full()
         .child(skyshield_components::corner_links::home_links(palette)),
     );
+    let content = if wide {
+      content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
+    } else {
+      content
+        .max_w(px(398.0))
+        .min_h(px(mission_assets::MENU_MIN_HEIGHT))
+    };
     let fade_duration = self.content_fade_duration();
     let content = match fade {
       ScreenFade::None => content.into_any_element(),
@@ -237,6 +247,7 @@ impl SkyShieldApp {
       .flex_1()
       .w_full()
       .min_h_0()
+      .track_scroll(&self.menu_scroll)
       .overflow_y_scroll()
       .flex()
       .flex_col()

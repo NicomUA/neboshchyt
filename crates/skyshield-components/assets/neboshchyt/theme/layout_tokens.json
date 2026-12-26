@@ -17,7 +17,7 @@
     "header_height": 50,
     "small_hit_target": 44,
     "desktop_outer_background": "background",
-    "desktop_layout": "centered portrait column, except responsive home grid and two-column gameplay",
+    "desktop_layout": "centered portrait column, except responsive home grid and two-column gameplay, settings, and statistics with achievements",
     "wide_min_width": 720,
     "wide_min_height": 400,
     "wide_content_max_width": 808,
@@ -62,11 +62,13 @@
     "scrim_opacity": 0.62
   },
   "settings": {
+    "wide_layout": "language, appearance and themes left; audio, motion and platform controls right; stacked when narrow",
     "control_height": 46,
     "theme_columns": 2,
     "theme_card_min_height": 82
   },
   "statistics": {
+    "wide_layout": "statistics and records left; achievements right on the same page; stacked when narrow",
     "summary_columns": 2,
     "summary_card_min_height": 84,
     "record_row_height": 56

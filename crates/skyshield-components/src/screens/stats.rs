@@ -3,6 +3,7 @@ use crate::{
   gui_theme::{GuiPalette, MissionIcon, StatEmoji, border_strong, mission_icon, stat_emoji},
   mission_assets,
 };
+use gpui::prelude::FluentBuilder;
 use gpui::{
   FluentBuilder, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgb,
   rgba,

@@ -3,12 +3,15 @@ package ua.com.nicom.skyshield;
 import android.app.NativeActivity;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Point;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
@@ -43,6 +46,9 @@ public final class MainActivity extends NativeActivity {
       savedInstanceState != null && savedInstanceState.containsKey(LAUNCH_ID)
         ? savedInstanceState.getLong(LAUNCH_ID)
         : UUID.randomUUID().getMostSignificantBits();
+    setRequestedOrientation(
+      TabletOrientation.requestedOrientation(isTablet(), 0)
+    );
     super.onCreate(savedInstanceState);
     setVolumeControlStream(AudioManager.STREAM_MUSIC);
     enableEdgeToEdge();
@@ -76,10 +82,14 @@ public final class MainActivity extends NativeActivity {
     super.onSaveInstanceState(outState);
   }
 
+  @SuppressWarnings("deprecation")
   public boolean isTablet() {
-    return TabletOrientation.isTablet(
-      getResources().getConfiguration().smallestScreenWidthDp
-    );
+    Display display = getWindowManager().getDefaultDisplay();
+    Point size = new Point();
+    DisplayMetrics metrics = new DisplayMetrics();
+    display.getRealSize(size);
+    display.getRealMetrics(metrics);
+    return TabletOrientation.isTablet(size.x, size.y, metrics.density);
   }
 
   public void setTabletOrientation(int preference) {
