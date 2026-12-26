@@ -41,6 +41,7 @@ impl MobileSkyShield {
       }));
 
     panel_scroll("stats-scroll")
+      .pb(px(60.0))
       .child(skyshield_components::screens::stats::content(
         &self.app,
         palette,
@@ -79,6 +80,87 @@ fn stats_and_achievements_adapt_to_the_viewport(cx: &mut gpui::TestAppContext) {
       assert_eq!(stats.left(), achievements.left());
     }
   }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[gpui::test]
+fn last_achievement_clears_version_badge_at_scroll_bottom(cx: &mut gpui::TestAppContext) {
+  use gpui::{TouchEvent, TouchId, TouchPhase, VisualTestContext, point, size};
+
+  cx.update(gpui_kit::init);
+  let original_locale = rust_i18n::locale();
+  for locale in ["en", "uk", "fr", "es", "pl"] {
+    rust_i18n::set_locale(locale);
+    for touch in [false, true] {
+      let window = cx.open_window(size(px(393.0), px(500.0)), |window, cx| {
+        MobileSkyShield::with_app(AppState::with_paths(Screen::Stats, None, None), window, cx)
+      });
+      let mut visual = VisualTestContext::from_window(*window, cx);
+      visual.update(|window, cx| {
+        let _ = window.draw(cx);
+      });
+      let initial = visual
+        .debug_bounds("achievement-cell-game_launched_100")
+        .unwrap();
+      let scroll = gpui::ScrollEvent {
+        position: point(px(180.0), px(250.0)),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-10000.0))),
+        modifiers: Default::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+      };
+      let swipe = |visual: &mut VisualTestContext| {
+        for (phase, y) in [
+          (TouchPhase::Started, 400.0),
+          (TouchPhase::Moved, 100.0),
+          (TouchPhase::Ended, 100.0),
+        ] {
+          visual.simulate_event(TouchEvent {
+            id: TouchId(1),
+            phase,
+            position: point(px(180.0), px(y)),
+            predicted_position: None,
+            force: None,
+          });
+        }
+        visual.update(|window, cx| {
+          let _ = window.draw(cx);
+        });
+      };
+      if touch {
+        for _ in 0..20 {
+          swipe(&mut visual);
+        }
+      } else {
+        visual.simulate_event(scroll.clone());
+        visual.update(|window, cx| {
+          let _ = window.draw(cx);
+        });
+      }
+      let last = visual
+        .debug_bounds("achievement-cell-game_launched_100")
+        .unwrap();
+      assert!(last.top() < initial.top(), "{locale}: did not scroll");
+      if touch {
+        swipe(&mut visual);
+      } else {
+        visual.simulate_event(scroll);
+        visual.update(|window, cx| {
+          let _ = window.draw(cx);
+        });
+      }
+      assert_eq!(
+        visual.debug_bounds("achievement-cell-game_launched_100"),
+        Some(last)
+      );
+      let badge = visual.debug_bounds("home-bug-link").unwrap();
+      assert!(
+        last.top() >= px(0.0) && last.bottom() <= badge.top(),
+        "{locale}, touch={touch}: {last:?} vs {badge:?}"
+      );
+    }
+  }
+  rust_i18n::set_locale(&original_locale);
 }
 
 #[cfg(all(test, feature = "test-support"))]

@@ -13,12 +13,7 @@ fn label(id: AchievementId, field: &str) -> String {
 }
 
 pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
-  let mut grid = div()
-    .grid()
-    .flex_shrink_0()
-    .grid_cols(2)
-    .grid_rows(AchievementId::ALL.len().div_ceil(2) as u16)
-    .gap(px(8.0));
+  let mut grid = div().flex().flex_col().flex_shrink_0().gap(px(8.0));
   for id in AchievementId::ALL {
     let unlocked = achievements.is_unlocked(id);
     let secret = id.is_secret() && !unlocked;
@@ -144,7 +139,9 @@ fn icon(id: Option<AchievementId>, mono: bool) -> Option<gpui::Img> {
 mod tests {
   use super::*;
   use gpui::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Window, size};
-  use skyshield_core::game::mission::MissionStats;
+  use skyshield_core::game::Level;
+  use skyshield_core::game::mission::{MissionConfig, MissionLimits, MissionState, MissionStats};
+  use std::time::Instant;
 
   struct Fixture(Achievements);
 
@@ -158,7 +155,7 @@ mod tests {
   }
 
   #[gpui::test]
-  fn achievement_grid_scales_and_centers_icons_in_two_equal_columns(cx: &mut TestAppContext) {
+  fn achievements_stack_and_keep_localized_text_within_each_row(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let original_locale = rust_i18n::locale();
     for locale in ["en", "uk", "fr", "es", "pl"] {
@@ -168,9 +165,20 @@ mod tests {
           let window = cx.open_window(size(px(width), px(1000.0)), |_, _| {
             let mut achievements = Achievements::new(None, &MissionStats::default());
             if unlock_secret {
-              for _ in 0..100 {
-                achievements.record_launch();
-              }
+              let config = MissionConfig {
+                attempt_budget: Some(1),
+                ..MissionConfig::preset(Level::Easy)
+              };
+              let mut mission =
+                MissionState::seeded(config, MissionLimits::bundled(), 1, 42).unwrap();
+              let now = Instant::now();
+              mission.start(now);
+              mission.guess(mission.round().secret, now);
+              mission.complete_hit(now);
+              achievements.observe_mission(&mission);
+            }
+            for id in AchievementId::ALL.into_iter().filter(|id| id.is_secret()) {
+              assert_eq!(achievements.is_unlocked(id), unlock_secret, "{id:?}");
             }
             Fixture(achievements)
           });
@@ -193,6 +201,9 @@ mod tests {
           assert!(first.size.width - second.size.width < px(0.1));
           assert!(second.size.width - first.size.width < px(0.1));
           assert!(second.right() <= px(width + 0.1));
+          assert_eq!(first.left(), second.left());
+          assert!(first.bottom() <= second.top());
+          assert!(text.size.width >= px(width - 81.0));
           for (cell_selector, text_selector) in [
             (
               "achievement-cell-first_contact",
@@ -241,10 +252,8 @@ mod tests {
           ] {
             let cell = visual.debug_bounds(cell_selector).unwrap();
             let text = visual.debug_bounds(text_selector).unwrap();
-            assert!(
-              (cell.size.height - first.size.height).abs() <= px(1.0),
-              "{cell_selector}: {cell:?} vs {first:?}"
-            );
+            assert_eq!(cell.left(), first.left());
+            assert!((cell.size.width - first.size.width).abs() <= px(1.0));
             assert!(
               text.top() >= cell.top() && text.bottom() <= cell.bottom(),
               "{cell_selector}: {text:?} vs {cell:?}"

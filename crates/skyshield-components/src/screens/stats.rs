@@ -291,7 +291,8 @@ mod tests {
       let text = visual
         .debug_bounds("achievement-text-missions_completed_5")
         .unwrap();
-      assert!((first.size.height - second.size.height).abs() <= px(1.0));
+      assert_eq!(first.left(), second.left());
+      assert!(first.bottom() <= second.top());
       assert!(text.top() >= second.top() && text.bottom() <= second.bottom());
     }
   }

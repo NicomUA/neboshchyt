@@ -41,6 +41,7 @@ impl SkyShieldApp {
       }));
 
     panel_scroll("stats-scroll")
+      .pb(px(60.0))
       .child(skyshield_components::screens::stats::content(
         &self.app,
         palette,

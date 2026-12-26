@@ -124,6 +124,48 @@ fn home_links_stay_below_the_scrolling_menu(cx: &mut TestAppContext) {
   let _ = std::fs::remove_dir_all(dir);
 }
 
+#[gpui::test]
+fn last_achievement_clears_version_badge_at_scroll_bottom(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let original_locale = rust_i18n::locale();
+  for locale in ["en", "uk", "fr", "es", "pl"] {
+    rust_i18n::set_locale(locale);
+    let window = cx.open_window(size(px(393.0), px(500.0)), |window, cx| {
+      build(AppState::with_paths(Screen::Stats, None, None), window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    draw(&mut visual);
+    let initial = visual
+      .debug_bounds("achievement-cell-game_launched_100")
+      .unwrap();
+    let scroll = gpui::ScrollEvent {
+      position: point(px(180.0), px(250.0)),
+      delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-10000.0))),
+      modifiers: Default::default(),
+      touch_phase: gpui::TouchPhase::Moved,
+      source: gpui::ScrollSource::Pointer,
+    };
+    visual.simulate_event(scroll.clone());
+    draw(&mut visual);
+    let last = visual
+      .debug_bounds("achievement-cell-game_launched_100")
+      .unwrap();
+    assert!(last.top() < initial.top(), "{locale}: did not scroll");
+    visual.simulate_event(scroll);
+    draw(&mut visual);
+    assert_eq!(
+      visual.debug_bounds("achievement-cell-game_launched_100"),
+      Some(last)
+    );
+    let badge = visual.debug_bounds("home-bug-link").unwrap();
+    assert!(
+      last.top() >= px(0.0) && last.bottom() <= badge.top(),
+      "{locale}: {last:?} vs {badge:?}"
+    );
+  }
+  rust_i18n::set_locale(&original_locale);
+}
+
 fn draw(visual: &mut VisualTestContext) {
   visual.update(|window, cx| {
     let _ = window.draw(cx);
