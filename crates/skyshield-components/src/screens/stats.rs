@@ -176,12 +176,15 @@ pub fn content(
     .gap(px(12.0))
     .min_w(px(0.0))
     .when(wide, |column| column.flex_1())
-    .child(
-      div()
-        .font_family("Neboshchyt Pixel")
-        .text_size(px(23.0))
-        .child(t!("achievements.title").to_string()),
-    )
+    .when(!wide, |column| {
+      column.child(
+        div()
+          .debug_selector(|| "stats-achievements-heading".to_string())
+          .font_family("Neboshchyt Pixel")
+          .text_size(px(23.0))
+          .child(t!("achievements.title").to_string()),
+      )
+    })
     .child(crate::achievements::grid(&app.achievements, palette));
 
   panel_column()
@@ -228,4 +231,68 @@ fn stat_value(value: String, color: u32) -> gpui::Div {
 
 fn stat_icon(icon: MissionIcon, fallback: StatEmoji, size: f32, palette: GuiPalette) -> gpui::Img {
   mission_icon(icon, size, palette).unwrap_or_else(|| stat_emoji(fallback, size))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use gpui::{
+    Context, Render, StatefulInteractiveElement, TestAppContext, VisualTestContext, Window, size,
+  };
+  use skyshield_core::app::Screen;
+
+  struct Fixture((f32, f32), AppState);
+
+  impl Render for Fixture {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+      div()
+        .id("stats-test-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .child(content(
+          &self.1,
+          GuiPalette::new(false),
+          self.0,
+          div(),
+          div(),
+        ))
+    }
+  }
+
+  #[gpui::test]
+  fn achievements_heading_is_shown_only_in_stacked_layout(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    for (width, height, wide) in [
+      (719.0, 500.0, false),
+      (720.0, 399.0, false),
+      (720.0, 400.0, true),
+      (1000.0, 700.0, true),
+    ] {
+      let window = cx.open_window(size(px(width), px(height)), |_, _| {
+        Fixture(
+          (width, height),
+          AppState::with_paths(Screen::Stats, None, None),
+        )
+      });
+      let mut visual = VisualTestContext::from_window(*window, cx);
+      visual.update(|window, cx| {
+        let _ = window.draw(cx);
+      });
+      assert_eq!(
+        visual.debug_bounds("stats-achievements-heading").is_none(),
+        wide
+      );
+      let first = visual
+        .debug_bounds("achievement-cell-first_contact")
+        .unwrap();
+      let second = visual
+        .debug_bounds("achievement-cell-missions_completed_5")
+        .unwrap();
+      let text = visual
+        .debug_bounds("achievement-text-missions_completed_5")
+        .unwrap();
+      assert!((first.size.height - second.size.height).abs() <= px(1.0));
+      assert!(text.top() >= second.top() && text.bottom() <= second.bottom());
+    }
+  }
 }

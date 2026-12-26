@@ -45,7 +45,7 @@ impl SkyShieldApp {
         &self.app,
         palette,
         available,
-        panel_heading(palette, t!("stats.title").to_string(), back),
+        panel_heading(palette, t!("achievements.title").to_string(), back),
         reset,
       ))
       .into_any_element()

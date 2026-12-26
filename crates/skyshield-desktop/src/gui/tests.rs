@@ -95,6 +95,35 @@ fn radar_morph_uses_home_and_gameplay_scroll_offsets(cx: &mut TestAppContext) {
   let _ = std::fs::remove_dir_all(dir);
 }
 
+#[gpui::test]
+fn home_links_stay_below_the_scrolling_menu(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("desktop-home-footer");
+  let window = cx.open_window(size(px(393.0), px(500.0)), |window, cx| {
+    build(
+      AppState::with_paths(Screen::Menu { selected: 0 }, Some(settings), Some(stats)),
+      window,
+      cx,
+    )
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  draw(&mut visual);
+  let scroll = visual.debug_bounds("home-scroll").expect("scroll area");
+  let footer = visual
+    .debug_bounds("home-links-footer")
+    .expect("links footer");
+  assert!(scroll.bottom() <= footer.top());
+  window
+    .update(cx, |game, _, cx| {
+      game.menu_scroll.set_offset(point(px(0.0), px(-150.0)));
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert_eq!(visual.debug_bounds("home-links-footer"), Some(footer));
+  let _ = std::fs::remove_dir_all(dir);
+}
+
 fn draw(visual: &mut VisualTestContext) {
   visual.update(|window, cx| {
     let _ = window.draw(cx);

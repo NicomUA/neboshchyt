@@ -257,6 +257,7 @@ fn mission_panel_icons_are_available() {
     MissionIcon::ChevronRight,
     MissionIcon::Sliders,
     MissionIcon::Stats,
+    MissionIcon::Trophy,
     MissionIcon::StatWins,
     MissionIcon::StatLosses,
     MissionIcon::StatWinRate,

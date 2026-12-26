@@ -13,65 +13,62 @@ fn label(id: AchievementId, field: &str) -> String {
 }
 
 pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
-  let mut grid = div().flex().flex_col().gap(px(8.0));
-  for row in AchievementId::ALL.chunks(2) {
-    let mut line = div().flex().gap(px(8.0));
-    for &id in row {
-      let unlocked = achievements.is_unlocked(id);
-      let secret = id.is_secret() && !unlocked;
-      let title = if secret {
-        t!("achievements.secret.name").to_string()
-      } else {
-        label(id, "name")
-      };
-      let description = if secret {
-        t!("achievements.secret.description").to_string()
-      } else {
-        label(id, "description")
-      };
-      line = line.child(
-        div()
-          .debug_selector(move || format!("achievement-cell-{}", id.id()))
-          .flex_1()
-          .min_w(px(0.0))
-          .flex()
-          .items_center()
-          .gap(px(8.0))
-          .text_color(rgb(palette.foreground))
-          .child(
-            div()
-              .debug_selector(move || format!("achievement-icon-{}", id.id()))
-              .w(relative(0.4))
-              .max_w(px(72.0))
-              .aspect_ratio(1.0)
-              .flex_shrink_0()
-              .children(
-                icon(if secret { None } else { Some(id) }, !unlocked)
-                  .map(|image| image.size_full()),
-              ),
-          )
-          .child(
-            div()
-              .debug_selector(move || format!("achievement-text-{}", id.id()))
-              .flex_1()
-              .min_w(px(0.0))
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(
-                div()
-                  .text_sm()
-                  .font_weight(FontWeight::SEMIBOLD)
-                  .child(title),
-              )
-              .child(div().text_xs().child(description)),
-          ),
-      );
-    }
-    if row.len() < 2 {
-      line = line.child(div().flex_1().min_w(px(0.0)));
-    }
-    grid = grid.child(line);
+  let mut grid = div()
+    .grid()
+    .flex_shrink_0()
+    .grid_cols(2)
+    .grid_rows(AchievementId::ALL.len().div_ceil(2) as u16)
+    .gap(px(8.0));
+  for id in AchievementId::ALL {
+    let unlocked = achievements.is_unlocked(id);
+    let secret = id.is_secret() && !unlocked;
+    let title = if secret {
+      t!("achievements.secret.name").to_string()
+    } else {
+      label(id, "name")
+    };
+    let description = if secret {
+      t!("achievements.secret.description").to_string()
+    } else {
+      label(id, "description")
+    };
+    grid = grid.child(
+      div()
+        .debug_selector(move || format!("achievement-cell-{}", id.id()))
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .text_color(rgb(palette.foreground))
+        .child(
+          div()
+            .debug_selector(move || format!("achievement-icon-{}", id.id()))
+            .w(relative(0.4))
+            .max_w(px(72.0))
+            .aspect_ratio(1.0)
+            .flex_shrink_0()
+            .children(
+              icon(if secret { None } else { Some(id) }, !unlocked).map(|image| image.size_full()),
+            ),
+        )
+        .child(
+          div()
+            .debug_selector(move || format!("achievement-text-{}", id.id()))
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+              div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+            )
+            .child(div().text_xs().child(description)),
+        ),
+    );
   }
   grid
 }
@@ -153,46 +150,119 @@ mod tests {
 
   impl Render for Fixture {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-      grid(&self.0, GuiPalette::new(false))
+      div()
+        .flex()
+        .flex_col()
+        .child(grid(&self.0, GuiPalette::new(false)))
     }
   }
 
   #[gpui::test]
   fn achievement_grid_scales_and_centers_icons_in_two_equal_columns(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    for width in [240.0, 320.0, 430.0] {
-      let window = cx.open_window(size(px(width), px(1000.0)), |_, _| {
-        Fixture(Achievements::new(None, &MissionStats::default()))
-      });
-      let mut visual = VisualTestContext::from_window(*window, cx);
-      visual.update(|window, cx| {
-        let _ = window.draw(cx);
-      });
-      let first = visual
-        .debug_bounds("achievement-cell-first_contact")
-        .unwrap();
-      let second = visual
-        .debug_bounds("achievement-cell-missions_completed_5")
-        .unwrap();
-      let icon = visual
-        .debug_bounds("achievement-icon-first_contact")
-        .unwrap();
-      let text = visual
-        .debug_bounds("achievement-text-first_contact")
-        .unwrap();
-      assert!(first.size.width - second.size.width < px(0.1));
-      assert!(second.size.width - first.size.width < px(0.1));
-      assert!(second.right() <= px(width + 0.1));
-      assert!(
-        icon.size.width - icon.size.height <= px(1.0),
-        "icon: {icon:?}"
-      );
-      assert!(icon.size.height - icon.size.width <= px(1.0));
-      assert!(icon.size.width > px(32.0) && icon.size.width <= px(72.0));
-      assert!(icon.right() <= text.left() && text.right() <= first.right());
-      assert!(icon.center().y - text.center().y <= px(1.0));
-      assert!(text.center().y - icon.center().y <= px(1.0));
+    let original_locale = rust_i18n::locale();
+    for locale in ["en", "uk", "fr", "es", "pl"] {
+      rust_i18n::set_locale(locale);
+      for width in [240.0, 320.0, 398.0, 430.0] {
+        for unlock_secret in [false, true] {
+          let window = cx.open_window(size(px(width), px(1000.0)), |_, _| {
+            let mut achievements = Achievements::new(None, &MissionStats::default());
+            if unlock_secret {
+              for _ in 0..100 {
+                achievements.record_launch();
+              }
+            }
+            Fixture(achievements)
+          });
+          let mut visual = VisualTestContext::from_window(*window, cx);
+          visual.update(|window, cx| {
+            let _ = window.draw(cx);
+          });
+          let first = visual
+            .debug_bounds("achievement-cell-first_contact")
+            .unwrap();
+          let second = visual
+            .debug_bounds("achievement-cell-missions_completed_5")
+            .unwrap();
+          let icon = visual
+            .debug_bounds("achievement-icon-first_contact")
+            .unwrap();
+          let text = visual
+            .debug_bounds("achievement-text-first_contact")
+            .unwrap();
+          assert!(first.size.width - second.size.width < px(0.1));
+          assert!(second.size.width - first.size.width < px(0.1));
+          assert!(second.right() <= px(width + 0.1));
+          for (cell_selector, text_selector) in [
+            (
+              "achievement-cell-first_contact",
+              "achievement-text-first_contact",
+            ),
+            (
+              "achievement-cell-missions_completed_5",
+              "achievement-text-missions_completed_5",
+            ),
+            (
+              "achievement-cell-first_victory",
+              "achievement-text-first_victory",
+            ),
+            (
+              "achievement-cell-targets_destroyed_10",
+              "achievement-text-targets_destroyed_10",
+            ),
+            (
+              "achievement-cell-targets_destroyed_100",
+              "achievement-text-targets_destroyed_100",
+            ),
+            (
+              "achievement-cell-flawless_victory",
+              "achievement-text-flawless_victory",
+            ),
+            (
+              "achievement-cell-victory_streak_10",
+              "achievement-text-victory_streak_10",
+            ),
+            (
+              "achievement-cell-victories_100",
+              "achievement-text-victories_100",
+            ),
+            (
+              "achievement-cell-last_attempt_victory",
+              "achievement-text-last_attempt_victory",
+            ),
+            (
+              "achievement-cell-first_attempt_target",
+              "achievement-text-first_attempt_target",
+            ),
+            (
+              "achievement-cell-game_launched_100",
+              "achievement-text-game_launched_100",
+            ),
+          ] {
+            let cell = visual.debug_bounds(cell_selector).unwrap();
+            let text = visual.debug_bounds(text_selector).unwrap();
+            assert!(
+              (cell.size.height - first.size.height).abs() <= px(1.0),
+              "{cell_selector}: {cell:?} vs {first:?}"
+            );
+            assert!(
+              text.top() >= cell.top() && text.bottom() <= cell.bottom(),
+              "{cell_selector}: {text:?} vs {cell:?}"
+            );
+          }
+          assert!(
+            icon.size.width - icon.size.height <= px(1.0),
+            "icon: {icon:?}"
+          );
+          assert!(icon.size.height - icon.size.width <= px(1.0));
+          assert!(icon.size.width > px(32.0) && icon.size.width <= px(72.0));
+          assert!(icon.right() <= text.left() && text.right() <= first.right());
+          assert!(icon.center().y - text.center().y <= px(1.0));
+          assert!(text.center().y - icon.center().y <= px(1.0));
+        }
+      }
     }
+    rust_i18n::set_locale(&original_locale);
   }
 
   #[test]

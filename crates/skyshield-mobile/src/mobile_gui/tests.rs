@@ -1198,9 +1198,10 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
   visual.update(|window, cx| {
     let _ = window.draw(cx);
   });
+  let scroll = visual.debug_bounds("home-scroll").expect("scroll area");
   let footer = visual
-    .debug_bounds("home-footer")
-    .expect("home footer buttons must be laid out");
+    .debug_bounds("home-links-footer")
+    .expect("links footer");
   let site = visual
     .debug_bounds("home-site-link")
     .expect("home site link must be laid out");
@@ -1208,8 +1209,8 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
     .debug_bounds("home-version")
     .expect("home version must be laid out");
   assert!(
-    footer.bottom() <= site.top(),
-    "footer: {footer:?}, site: {site:?}"
+    scroll.bottom() <= footer.top(),
+    "scroll: {scroll:?}, footer: {footer:?}"
   );
   assert!(site.bottom() <= viewport.height, "site: {site:?}");
   assert!(version.bottom() <= viewport.height, "version: {version:?}");
@@ -1217,6 +1218,19 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
     site.right() < version.left(),
     "site: {site:?}, version: {version:?}"
   );
+  window
+    .update(cx, |game, _, cx| {
+      game
+        .menu_scroll
+        .set_offset(gpui::point(px(0.0), px(-150.0)));
+      cx.notify();
+    })
+    .unwrap();
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  assert_eq!(visual.debug_bounds("home-links-footer"), Some(footer));
+  assert!(visual.debug_bounds("home-brand").unwrap().top() < scroll.top());
   let _ = std::fs::remove_dir_all(dir);
 }
 

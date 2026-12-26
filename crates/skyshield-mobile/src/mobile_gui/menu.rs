@@ -226,8 +226,8 @@ impl MobileSkyShield {
         .child(
           footer_button(
             "mobile-stats",
-            t!("menu.statistics").to_string(),
-            mission_icon(MissionIcon::Stats, 24.0, palette),
+            t!("achievements.title").to_string(),
+            mission_icon(MissionIcon::Trophy, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, _, cx| {
             if matches!(this.app.screen, Screen::Splash) {
@@ -237,13 +237,7 @@ impl MobileSkyShield {
           })),
         ),
     );
-    let content = content.child(
-      div()
-        .opacity(footer_opacity)
-        .flex_none()
-        .w_full()
-        .child(skyshield_components::corner_links::home_links(palette)),
-    );
+
     let content = if wide {
       content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
     } else {
@@ -251,8 +245,52 @@ impl MobileSkyShield {
         .max_w(px(398.0))
         .min_h(px(mission_assets::MENU_MIN_HEIGHT))
     };
+    let content = div()
+      .flex_1()
+      .min_h_0()
+      .w_full()
+      .flex()
+      .flex_col()
+      .child(
+        div()
+          .id("menu-scroll")
+          .debug_selector(|| "home-scroll".into())
+          .flex_1()
+          .w_full()
+          .min_h_0()
+          .track_scroll(&self.menu_scroll)
+          .overflow_y_scroll()
+          .flex()
+          .flex_col()
+          .items_center()
+          .px(px(12.0))
+          .pt(px(mission_assets::MENU_TOP))
+          .pb(px(16.0))
+          .child(content),
+      )
+      .child(
+        div()
+          .debug_selector(|| "home-links-footer".into())
+          .opacity(footer_opacity)
+          .flex_none()
+          .w_full()
+          .flex()
+          .justify_center()
+          .px(px(12.0))
+          .pb(px(8.0))
+          .child(
+            div()
+              .w_full()
+              .max_w(px(if wide {
+                mission_assets::WIDE_CONTENT_WIDTH
+              } else {
+                398.0
+              }))
+              .child(skyshield_components::corner_links::home_links(palette)),
+          ),
+      );
     let fade_duration = self.content_fade_duration();
-    let content = match fade {
+    match fade {
       ScreenFade::None => content.into_any_element(),
       ScreenFade::Out => content
         .with_animation(
@@ -268,22 +306,6 @@ impl MobileSkyShield {
           |el, d| el.opacity(d),
         )
         .into_any_element(),
-    };
-
-    div()
-      .id("menu-scroll")
-      .flex_1()
-      .w_full()
-      .min_h_0()
-      .track_scroll(&self.menu_scroll)
-      .overflow_y_scroll()
-      .flex()
-      .flex_col()
-      .items_center()
-      .px(px(12.0))
-      .pt(px(mission_assets::MENU_TOP))
-      .pb(px(16.0))
-      .child(content)
-      .into_any_element()
+    }
   }
 }
