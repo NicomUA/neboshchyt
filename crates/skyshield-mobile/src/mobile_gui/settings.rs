@@ -343,7 +343,7 @@ impl MobileSkyShield {
               .gap(px(mission_assets::WIDE_GAP))
               .child(
                 div()
-                  .id("settings-left-column")
+                  .debug_selector(|| "settings-left-column".into())
                   .when(wide, |column| column.flex_1().min_w_0())
                   .flex()
                   .flex_col()
@@ -355,7 +355,7 @@ impl MobileSkyShield {
               )
               .child(
                 div()
-                  .id("settings-right-column")
+                  .debug_selector(|| "settings-right-column".into())
                   .when(wide, |column| column.flex_1().min_w_0())
                   .flex()
                   .flex_col()

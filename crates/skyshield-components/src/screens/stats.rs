@@ -5,8 +5,7 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-  FluentBuilder, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgb,
-  rgba,
+  FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgb, rgba,
 };
 use rust_i18n::t;
 use skyshield_core::{

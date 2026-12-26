@@ -347,18 +347,20 @@ impl SkyShieldApp {
                           ));
 
                           rows.push(
-                            setting_row(palette).py(px(6.0)).child(slider_control_layout(
-                              super::volume::volume_control(
-                                &self.volume_sliders[usize::from(!music)],
-                                switch_label,
-                                enabled,
-                                suffix.is_none(),
-                                palette,
-                                cx,
-                              ),
-                              toggle.w(px(48.0)).flex_none(),
-                              40.0,
-                            )),
+                            setting_row(palette)
+                              .py(px(6.0))
+                              .child(slider_control_layout(
+                                super::volume::volume_control(
+                                  &self.volume_sliders[usize::from(!music)],
+                                  switch_label,
+                                  enabled,
+                                  suffix.is_none(),
+                                  palette,
+                                  cx,
+                                ),
+                                toggle.w(px(48.0)).flex_none(),
+                                40.0,
+                              )),
                           );
                           if music && let Some(picker) = ambient_track_row.take() {
                             rows.push(picker);
