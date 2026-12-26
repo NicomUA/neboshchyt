@@ -8,6 +8,8 @@ use gpui_kit::base::slider::{Slider, SliderIndicator, SliderState, SliderTrack};
 use gpui_kit::component::slider::Slider as StyledSlider;
 use gpui_kit::prelude::FluentBuilder as _;
 
+pub const SLIDER_PREFERRED_WIDTH: f32 = 110.0;
+
 /// Single- or dual-thumb continuous slider styled with the app palette.
 pub fn slider(
   state: &gpui::Entity<SliderState>,
@@ -37,6 +39,44 @@ pub struct SliderControlProps {
   pub palette: GuiPalette,
 }
 
+pub fn slider_control_layout(
+  [label, bar, value]: [AnyElement; 3],
+  toggle: impl IntoElement,
+  value_width: f32,
+) -> impl IntoElement {
+  div()
+    .w_full()
+    .flex()
+    .flex_wrap()
+    .items_center()
+    .gap(px(8.0))
+    .child(label)
+    .child(
+      div()
+        .flex()
+        .flex_wrap()
+        .w(px(SLIDER_PREFERRED_WIDTH + 8.0 + value_width + 8.0 + 48.0))
+        .max_w(gpui::relative(1.0))
+        .flex_grow_1()
+        .flex_shrink(1.0)
+        .min_w(px(0.0))
+        .items_center()
+        .gap(px(8.0))
+        .child(bar)
+        .child(
+          div()
+            .flex()
+            .flex_wrap()
+            .flex_none()
+            .max_w(gpui::relative(1.0))
+            .items_center()
+            .gap(px(8.0))
+            .child(value)
+            .child(toggle),
+        ),
+    )
+}
+
 pub fn slider_control(
   state: &gpui::Entity<SliderState>,
   props: SliderControlProps,
@@ -58,8 +98,11 @@ pub fn slider_control(
     .id(("slider", state.entity_id()))
     .relative()
     .w(px(props.bar_width))
+    .flex_basis(px(props.bar_width))
+    .flex_grow_1()
     .flex_shrink(1.0)
     .min_w(px(28.0))
+    .max_w(gpui::relative(1.0))
     .when(interactive, |bar| {
       let state = state.clone();
       bar
@@ -103,9 +146,8 @@ pub fn slider_control(
     );
   [
     div()
-      .flex_1()
-      .min_w(px(0.0))
-      .truncate()
+      .flex_none()
+      .max_w(gpui::relative(1.0))
       .text_size(px(15.0))
       .child(props.label)
       .into_any_element(),

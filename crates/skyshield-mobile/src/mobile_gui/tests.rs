@@ -250,7 +250,9 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
         .map(|slider| slider.read(cx).bounds());
       assert_eq!(music.left(), effects.left());
       assert_eq!(music.right(), effects.right());
-      assert!(music.size.width <= px(110.0));
+      assert!(music.size.width > px(110.0));
+      assert!(music.right() <= px(320.0));
+      assert!(music.size.height >= px(44.0));
       for (slider, value) in game.volume_sliders.iter().zip([0.0, 100.0]) {
         let bounds = slider.read(cx).bounds();
         assert!(bounds.size.width > px(0.0));
@@ -263,6 +265,77 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
   let saved = Settings::load(&settings);
   assert_eq!((saved.music_volume, saved.effects_volume), (0, 100));
   let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn volume_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileSkyShield, Screen};
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  for (width, wraps) in [(320.0, true), (430.0, false)] {
+    let (settings, stats, dir) = temp_paths("volume-wrap");
+    let window = cx.open_window(size(px(width), px(900.0)), |window, cx| {
+      MobileSkyShield::with_app(
+        {
+          let mut app = AppState::with_paths(Screen::Settings, Some(settings), Some(stats));
+          app.set_language(Some(skyshield_locales::Lang::Uk));
+          app
+        },
+        window,
+        cx,
+      )
+    });
+    VisualTestContext::from_window(*window, cx).update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    window
+      .update(cx, |game, _, cx| {
+        let bounds = game.volume_sliders[0].read(cx).bounds();
+        assert_eq!(bounds.left() <= px(24.0), wraps);
+        assert!(bounds.left() >= px(12.0));
+        assert!(bounds.right() <= px(width - 12.0));
+        if wraps {
+          assert!(bounds.size.width > px(110.0));
+        }
+      })
+      .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+  }
+}
+
+#[gpui::test]
+fn custom_time_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileSkyShield, Screen};
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  for (width, wraps) in [(320.0, true), (430.0, false)] {
+    let (settings, stats, dir) = temp_paths("custom-time-wrap");
+    let window = cx.open_window(size(px(width), px(900.0)), |window, cx| {
+      let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, Some(settings), Some(stats));
+      app.screen = app.custom_setup_target().unwrap();
+      app.set_language(Some(skyshield_locales::Lang::Uk));
+      app.set_custom_time_limit(Some(600));
+      MobileSkyShield::with_app(app, window, cx)
+    });
+    VisualTestContext::from_window(*window, cx).update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    window
+      .update(cx, |game, _, cx| {
+        let bounds = game.time_slider.read(cx).bounds();
+        assert_eq!(bounds.left() <= px(24.0), wraps);
+        assert!(bounds.left() >= px(12.0));
+        assert!(bounds.right() <= px(width - 12.0));
+        if wraps {
+          assert!(bounds.size.width > px(110.0));
+          assert!(bounds.size.height >= px(44.0));
+        }
+      })
+      .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+  }
 }
 
 #[gpui::test]
