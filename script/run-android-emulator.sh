@@ -75,14 +75,108 @@ emulator="$sdk/emulator/emulator"
   exit 1
 }
 
+# --- interactive picker for multiple emulators / AVDs --------------------
+select_option() {
+  local prompt="$1"
+  shift
+  local options=("$@")
+  local count=${#options[@]}
+  local selected=0
+
+  if [ "$count" -eq 0 ]; then
+    return 1
+  fi
+  if [ "$count" -eq 1 ] || [ ! -t 0 ] || [ ! -t 2 ]; then
+    SELECTED="${options[0]}"
+    return 0
+  fi
+
+  local i key rest
+  printf '%s\n' "$prompt" >&2
+  printf '\033[?25l' >&2
+  trap 'printf "\033[?25h" >&2; trap - RETURN INT TERM' RETURN
+  trap 'printf "\033[?25h" >&2; exit 130' INT TERM
+
+  while true; do
+    for i in "${!options[@]}"; do
+      if [ "$i" -eq "$selected" ]; then
+        printf '\033[2K  > %s\n' "${options[$i]}" >&2
+      else
+        printf '\033[2K    %s\n' "${options[$i]}" >&2
+      fi
+    done
+
+    IFS= read -rsn1 key || {
+      printf '\033[?25h' >&2
+      return 1
+    }
+    case "$key" in
+      $'\x1b')
+        if IFS= read -rsn2 -t 1 rest; then
+          case "$rest" in
+            '[A' | 'OA') selected=$(((selected - 1 + count) % count)) ;;
+            '[B' | 'OB') selected=$(((selected + 1) % count)) ;;
+          esac
+        else
+          return 1
+        fi
+        ;;
+      k | K) selected=$(((selected - 1 + count) % count)) ;;
+      j | J) selected=$(((selected + 1) % count)) ;;
+      '')
+        SELECTED="${options[$selected]}"
+        return 0
+        ;;
+      q | Q) return 1 ;;
+    esac
+
+    printf '\033[%dA' "$count" >&2
+  done
+}
+
 # --- reuse a running emulator or boot one ----------------------------------
 if [ -z "$serial" ]; then
-  serial="$("$adb" devices | awk '$2=="device" && $1 ~ /^emulator-/ {print $1; exit}')"
+  emulators=()
+  emulator_labels=()
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    emulators+=("$s")
+    avd_name="$("$adb" -s "$s" emu avd name 2>/dev/null | head -n1 | tr -d '\r' || true)"
+    if [ -n "$avd_name" ]; then
+      emulator_labels+=("$s ($avd_name)")
+    else
+      emulator_labels+=("$s")
+    fi
+  done < <("$adb" devices | awk '$2=="device" && $1 ~ /^emulator-/ {print $1}')
+
+  if [ "${#emulators[@]}" -eq 1 ]; then
+    serial="${emulators[0]}"
+  elif [ "${#emulators[@]}" -gt 1 ]; then
+    select_option "==> multiple emulators running; select one (↑/↓, Enter):" "${emulator_labels[@]}" || {
+      echo "error: emulator selection cancelled" >&2
+      exit 1
+    }
+    serial="${SELECTED%% *}"
+  fi
 fi
 
 if [ -z "$serial" ]; then
   if [ -z "$avd" ]; then
-    avd="$("$emulator" -list-avds | head -n1)"
+    avds=()
+    while IFS= read -r a; do
+      [ -n "$a" ] || continue
+      avds+=("$a")
+    done < <("$emulator" -list-avds)
+
+    if [ "${#avds[@]}" -eq 1 ]; then
+      avd="${avds[0]}"
+    elif [ "${#avds[@]}" -gt 1 ]; then
+      select_option "==> multiple AVDs found; select one (↑/↓, Enter):" "${avds[@]}" || {
+        echo "error: AVD selection cancelled" >&2
+        exit 1
+      }
+      avd="$SELECTED"
+    fi
   fi
   [ -n "$avd" ] || {
     echo "error: no AVD found; create one in Android Studio (Device Manager) or set EMULATOR_AVD" >&2
