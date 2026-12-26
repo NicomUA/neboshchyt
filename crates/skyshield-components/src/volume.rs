@@ -1,4 +1,4 @@
-use crate::controls::slider::{SliderControlProps, slider_control};
+use crate::controls::slider::{SLIDER_PREFERRED_WIDTH, SliderControlProps, slider_control};
 use crate::gui_theme::GuiPalette;
 use gpui::AnyElement;
 use gpui_kit::base::slider::SliderState;
@@ -18,7 +18,7 @@ pub fn volume_control(
       label,
       value_text: format!("{volume}%"),
       segments: 10,
-      bar_width: 110.0,
+      bar_width: SLIDER_PREFERRED_WIDTH,
       value_width: 40.0,
       enabled,
       available,

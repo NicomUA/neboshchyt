@@ -13,7 +13,7 @@ use skyshield_components::controls::{
   select::{
     LanguageIconStyle, LanguageOption, SelectOption, SelectStyle, language_options, select,
   },
-  slider::{SliderControlProps, slider_control},
+  slider::{SLIDER_PREFERRED_WIDTH, SliderControlProps, slider_control, slider_control_layout},
   stepper::{NumberStepper, number_stepper},
   switch::switch_row,
 };
@@ -320,20 +320,18 @@ impl SkyShieldApp {
 
               let row = setting_row(palette);
               let row = if audio {
-                row
-                  .flex()
-                  .items_center()
-                  .py(px(6.0))
-                  .gap(px(8.0))
-                  .children(super::volume::volume_control(
+                row.py(px(6.0)).child(slider_control_layout(
+                  super::volume::volume_control(
                     &self.volume_sliders[usize::from(!music)],
                     switch_label,
                     enabled,
                     suffix.is_none(),
                     palette,
                     cx,
-                  ))
-                  .child(toggle.w(px(48.0)).flex_none())
+                  ),
+                  toggle.w(px(48.0)).flex_none(),
+                  40.0,
+                ))
               } else {
                 row.child(toggle)
               };
@@ -469,25 +467,27 @@ impl SkyShieldApp {
                   div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
                     .min_h(px(58.0))
                     .border_b_1()
                     .border_color(rgba(border_strong(palette.muted)))
-                    .children(slider_control(
-                      &self.time_slider,
-                      SliderControlProps {
-                        label: CustomField::TimeLimit.label(),
-                        value_text: time_text,
-                        segments: 10,
-                        bar_width: 110.0,
-                        value_width: 56.0,
-                        enabled: config.time_limit.is_some(),
-                        available: true,
-                        palette,
-                      },
-                      cx,
+                    .child(slider_control_layout(
+                      slider_control(
+                        &self.time_slider,
+                        SliderControlProps {
+                          label: CustomField::TimeLimit.label(),
+                          value_text: time_text,
+                          segments: 10,
+                          bar_width: SLIDER_PREFERRED_WIDTH,
+                          value_width: 56.0,
+                          enabled: config.time_limit.is_some(),
+                          available: true,
+                          palette,
+                        },
+                        cx,
+                      ),
+                      toggle,
+                      56.0,
                     ))
-                    .child(toggle)
                     .into_any_element()
                 }
                 _ => number_stepper(
