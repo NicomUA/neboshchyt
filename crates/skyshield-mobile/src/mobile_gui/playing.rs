@@ -40,16 +40,11 @@ impl MobileSkyShield {
     } else {
       Some(mission.elapsed(Instant::now()).as_secs_f32())
     };
-    let rows = state.current_buttons().len().div_ceil(5) as f32;
     let compact = height < 760.0;
     let gap = if compact { 8.0 } else { CONTENT_GAP };
     let button_height = if compact { 44.0 } else { 52.0 };
-    let grid_height = rows * button_height + (rows - 1.0) * 8.0;
-    // Reserve space for the header, clock, attempt meter and range/history card.
-    let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
-    let radar_size = mission_assets::radar_size(width)
-      .min(radar_height)
-      .min(398.0);
+    let wide = mission_assets::wide_layout(width, height);
+    let radar_size = self.playing_radar_slot((width, height)).2;
     let radar = self.track_bounds(
       div()
         .size(px(radar_size))
@@ -81,29 +76,64 @@ impl MobileSkyShield {
       self.candidates_bounds.clone(),
     );
 
-    let mut page = div().relative().flex_1().min_h_0().w_full().child(
+    let content = if wide {
       div()
-        .size_full()
+        .w_full()
+        .max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
         .flex()
-        .flex_col()
-        .items_center()
-        .px(px(mission_assets::page_padding(width)))
-        .pt(px(PLAY_TOP_PAD))
-        .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
+        .gap(px(mission_assets::WIDE_GAP))
         .child(
           div()
-            .w_full()
-            .max_w(px(398.0))
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap(px(gap))
             .child(mode_pill)
             .child(div().w_full().flex().justify_center().child(radar))
-            .child(attempts)
+            .child(attempts),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(gap))
             .child(numberline_card)
             .child(candidates_panel),
-        ),
+        )
+    } else {
+      div()
+        .w_full()
+        .max_w(px(398.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(gap))
+        .child(mode_pill)
+        .child(div().w_full().flex().justify_center().child(radar))
+        .child(attempts)
+        .child(numberline_card)
+        .child(candidates_panel)
+    };
+    let mut page = div().relative().flex_1().min_h_0().w_full().child(
+      div()
+        .id("playing-scroll")
+        .size_full()
+        .track_scroll(&self.playing_scroll)
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .items_center()
+        .px(px(if wide {
+          12.0
+        } else {
+          mission_assets::page_padding(width)
+        }))
+        .pt(px(PLAY_TOP_PAD))
+        .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
+        .child(content),
     );
 
     if fade == ScreenFade::None {
@@ -148,11 +178,23 @@ impl MobileSkyShield {
     let button_height = if compact { 44.0 } else { 52.0 };
     let grid_height = rows * button_height + (rows - 1.0) * 8.0;
     let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
-    let size = mission_assets::radar_size(width)
-      .min(radar_height)
-      .min(398.0);
+    let wide = mission_assets::wide_layout(width, height);
+    let size = if wide {
+      let column_width =
+        ((width - 24.0).min(mission_assets::WIDE_CONTENT_WIDTH) - mission_assets::WIDE_GAP) * 0.5;
+      column_width.min(340.0).min((height - 150.0).max(1.0))
+    } else {
+      mission_assets::radar_size(width)
+        .min(radar_height)
+        .min(398.0)
+    };
     let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + gap + size * 0.5;
-    (width * 0.5, cy, size)
+    let cx = if wide {
+      mission_assets::wide_column_center(width)
+    } else {
+      width * 0.5
+    };
+    (cx, cy, size)
   }
 
   fn render_numberline(

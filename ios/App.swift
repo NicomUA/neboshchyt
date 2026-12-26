@@ -2,6 +2,30 @@ import UIKit
 import os
 
 private let startupLogger = Logger(subsystem: "ua.com.nicom.skyshield", category: "startup")
+private var tabletOrientation: UIInterfaceOrientationMask = .all
+
+private func isTablet() -> Bool {
+  UIDevice.current.userInterfaceIdiom == .pad
+}
+
+private func setTabletOrientation(_ preference: Int32) {
+  DispatchQueue.main.async {
+    guard isTablet() else { return }
+    switch preference {
+    case 1: tabletOrientation = .portrait
+    case 2: tabletOrientation = .landscape
+    default: tabletOrientation = .all
+    }
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      for window in scene.windows {
+        window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+      }
+      scene.requestGeometryUpdate(.iOS(interfaceOrientations: tabletOrientation)) { error in
+        startupLogger.warning("Orientation request failed: \(error.localizedDescription, privacy: .public)")
+      }
+    }
+  }
+}
 
 private func guessGameSonarIosHaptic(_ event: Int32) {
   DispatchQueue.main.async {
@@ -42,7 +66,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     guess_game_sonar_ios_set_haptic(guessGameSonarIosHaptic)
+    skyshield_game_ios_set_orientation_callbacks(isTablet, setTabletOrientation)
     return true
+  }
+
+  func application(
+    _ application: UIApplication,
+    supportedInterfaceOrientationsFor window: UIWindow?
+  ) -> UIInterfaceOrientationMask {
+    isTablet() ? tabletOrientation : .portrait
   }
 
   func application(
@@ -196,6 +228,10 @@ private func gpuiFrameWaker(_ context: UnsafeMutableRawPointer?) {
 }
 
 private final class GameViewController: UIViewController {
+  override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+    isTablet() ? tabletOrientation : .portrait
+  }
+
   private var gameView: GPUIEmbeddedView?
   private var displayLink: CADisplayLink?
   private var errorLabel: UILabel?

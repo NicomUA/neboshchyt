@@ -3,7 +3,10 @@ use crate::{
   gui_theme::{GuiPalette, MissionIcon, StatEmoji, border_strong, mission_icon, stat_emoji},
   mission_assets,
 };
-use gpui::{FontWeight, IntoElement, ParentElement, Styled, div, px, rgb, rgba};
+use gpui::{
+  FluentBuilder, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgb,
+  rgba,
+};
 use rust_i18n::t;
 use skyshield_core::{
   app::AppState,
@@ -13,6 +16,7 @@ use skyshield_core::{
 pub fn content(
   app: &AppState,
   palette: GuiPalette,
+  available: (f32, f32),
   heading: gpui::Div,
   reset: impl IntoElement,
 ) -> gpui::Div {
@@ -75,15 +79,14 @@ pub fn content(
     _ => rate,
   };
 
-  panel_column()
-    .child(
-      div()
-        .flex()
-        .items_center()
-        .gap(px(8.0))
-        .child(heading.flex_1().min_w(px(0.0)))
-        .child(reset),
-    )
+  let wide = mission_assets::wide_layout(available.0, available.1);
+  let stats = div()
+    .debug_selector(|| "stats-left-column".to_string())
+    .flex()
+    .flex_col()
+    .gap(px(12.0))
+    .min_w(px(0.0))
+    .when(wide, |column| column.flex_1())
     .child(
       div()
         .flex()
@@ -165,14 +168,42 @@ pub fn content(
             )
           }),
         ),
-    )
+    );
+  let achievements = div()
+    .debug_selector(|| "stats-right-column".to_string())
+    .flex()
+    .flex_col()
+    .gap(px(12.0))
+    .min_w(px(0.0))
+    .when(wide, |column| column.flex_1())
     .child(
       div()
         .font_family("Neboshchyt Pixel")
         .text_size(px(23.0))
         .child(t!("achievements.title").to_string()),
     )
-    .child(crate::achievements::grid(&app.achievements, palette))
+    .child(crate::achievements::grid(&app.achievements, palette));
+
+  panel_column()
+    .when(wide, |column| {
+      column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
+    })
+    .child(
+      div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(heading.flex_1().min_w(px(0.0)))
+        .child(reset),
+    )
+    .child(
+      div()
+        .flex()
+        .when(!wide, |columns| columns.flex_col())
+        .gap(px(mission_assets::WIDE_GAP))
+        .child(stats)
+        .child(achievements),
+    )
 }
 
 fn stat_panel(palette: GuiPalette) -> gpui::Div {

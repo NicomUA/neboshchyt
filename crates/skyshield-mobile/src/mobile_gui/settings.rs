@@ -153,9 +153,11 @@ impl MobileSkyShield {
 
   pub(super) fn render_settings(
     &self,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
+    let wide = mission_assets::wide_layout(available.0, available.1);
     let control_height = 46.0;
     let language_label = t!("settings.language").to_string();
     let language_row = div()
@@ -234,6 +236,50 @@ impl MobileSkyShield {
         .into_any_element()
     }));
 
+    let orientation_options = [
+      (OrientationPref::Auto, "settings.orientation_auto"),
+      (OrientationPref::Portrait, "settings.orientation_portrait"),
+      (OrientationPref::Landscape, "settings.orientation_landscape"),
+    ];
+    let orientation_switcher = crate::orientation::is_tablet().then(|| {
+      let selected = orientation_options
+        .iter()
+        .position(|(orientation, _)| *orientation == self.app.settings.orientation)
+        .unwrap_or_default();
+      div()
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .child(section_label(
+          t!("settings.orientation").to_string(),
+          palette,
+        ))
+        .child(
+          SegmentedControl::new(
+            "orientation-switcher",
+            selected,
+            palette,
+            self.app.settings.reduced_motion,
+          )
+          .buttons(orientation_options.map(|(orientation, key)| {
+            Button::new(key)
+              .ghost()
+              .toggled(self.app.settings.orientation == orientation)
+              .label(t!(key).to_string())
+              .h(px(44.0))
+              .flex_1()
+              .min_w(px(0.0))
+              .px(px(2.0))
+              .rounded(px(10.0))
+              .text_sm()
+              .bg(rgba(0))
+              .text_color(rgb(palette.foreground))
+              .on_click(cx.listener(move |this, _, _, cx| this.set_orientation(orientation, cx)))
+              .into_any_element()
+          })),
+        )
+    });
+
     let current_track = self.app.settings.ambient_track;
     let ambient_track_row = field_row(palette)
       .child(
@@ -275,100 +321,127 @@ impl MobileSkyShield {
     panel_scroll("settings-scroll")
       .child(
         panel_column()
+          .when(wide, |column| {
+            column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
+          })
           .child(panel_heading(
             palette,
             t!("settings.title").to_string(),
             back,
           ))
-          .child(language_row)
-          .child(appearance_switcher)
-          .child(theme_grid)
-          .child(div().flex().flex_col().children({
-            let mut rows = Vec::new();
-            for (id, enabled) in [
-              ("settings.ambient_sound", self.app.settings.ambient_sound),
-              ("settings.sound_effects", self.app.settings.audio_enabled),
-              ("settings.vibration", self.app.settings.vibration_enabled),
-              ("settings.reduced_motion", self.app.settings.reduced_motion),
-            ] {
-              use skyshield_core::audio::Availability;
-
-              let audio = matches!(id, "settings.ambient_sound" | "settings.sound_effects");
-              let music = id == "settings.ambient_sound";
-              let label = t!(id).to_string();
-              let suffix = match self.app.audio_availability() {
-                Availability::Unavailable if audio => Some("settings.audio_unavailable"),
-                _ => None,
-              };
-              let switch_label =
-                suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
-              let toggle = switch_row(
-                id,
-                if audio {
-                  String::new()
-                } else {
-                  switch_label.clone()
-                },
-                enabled && suffix.is_none(),
-                palette,
-                self.app.settings.reduced_motion,
-                cx,
-              )
-              .accessibility_label(switch_label.clone())
-              .disabled(suffix.is_some())
-              .on_click(cx.listener(move |this, _, _, cx| {
-                if audio {
-                  this.app.toggle_audio_setting(music);
-                } else if id == "settings.vibration" {
-                  this.app.toggle_vibration_setting();
-                } else {
-                  this.app.settings.reduced_motion = !enabled;
-                  this.app.persist_settings();
-                }
-                cx.notify();
-              }));
-
-              let row = setting_row(palette);
-              let row = if audio {
-                row.py(px(6.0)).child(slider_control_layout(
-                  super::volume::volume_control(
-                    &self.volume_sliders[usize::from(!music)],
-                    switch_label,
-                    enabled,
-                    suffix.is_none(),
-                    palette,
-                    cx,
-                  ),
-                  toggle.w(px(48.0)).flex_none(),
-                  40.0,
-                ))
-              } else {
-                row.child(toggle)
-              };
-              rows.push(row);
-              if id == "settings.ambient_sound"
-                && let Some(picker) = ambient_track_row.take()
-              {
-                rows.push(picker);
-              }
-            }
-            rows
-          }))
           .child(
-            div().py(px(8.0)).child(
-              action_button(
-                "m-settings-restart-tutorial",
-                t!("settings.start_tutorial").to_string(),
-                ActionButtonStyle::modal(palette)
-                  .bg(palette.surface)
-                  .text_color(palette.foreground)
-                  .border(false)
-                  .full_width(true),
+            div()
+              .w_full()
+              .flex()
+              .when(!wide, |layout| layout.flex_col())
+              .gap(px(mission_assets::WIDE_GAP))
+              .child(
+                div()
+                  .id("settings-left-column")
+                  .when(wide, |column| column.flex_1().min_w_0())
+                  .flex()
+                  .flex_col()
+                  .gap(px(12.0))
+                  .child(language_row)
+                  .child(appearance_switcher)
+                  .children(orientation_switcher)
+                  .child(theme_grid),
               )
-              .hover(move |style| style.bg(rgb(palette.surface_elevated)))
-              .active(move |style| style.bg(rgb(palette.surface_elevated)))
-              .on_click(cx.listener(|this, _, _, cx| this.launch_tutorial(cx))),
-            ),
+              .child(
+                div()
+                  .id("settings-right-column")
+                  .when(wide, |column| column.flex_1().min_w_0())
+                  .flex()
+                  .flex_col()
+                  .gap(px(12.0))
+                  .child(div().flex().flex_col().children({
+                    let mut rows = Vec::new();
+                    for (id, enabled) in [
+                      ("settings.ambient_sound", self.app.settings.ambient_sound),
+                      ("settings.sound_effects", self.app.settings.audio_enabled),
+                      ("settings.vibration", self.app.settings.vibration_enabled),
+                      ("settings.reduced_motion", self.app.settings.reduced_motion),
+                    ] {
+                      use skyshield_core::audio::Availability;
+
+                      let audio = matches!(id, "settings.ambient_sound" | "settings.sound_effects");
+                      let music = id == "settings.ambient_sound";
+                      let label = t!(id).to_string();
+                      let suffix = match self.app.audio_availability() {
+                        Availability::Unavailable if audio => Some("settings.audio_unavailable"),
+                        _ => None,
+                      };
+                      let switch_label = suffix
+                        .map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+                      let toggle = switch_row(
+                        id,
+                        if audio {
+                          String::new()
+                        } else {
+                          switch_label.clone()
+                        },
+                        enabled && suffix.is_none(),
+                        palette,
+                        self.app.settings.reduced_motion,
+                        cx,
+                      )
+                      .accessibility_label(switch_label.clone())
+                      .disabled(suffix.is_some())
+                      .on_click(cx.listener(move |this, _, _, cx| {
+                        if audio {
+                          this.app.toggle_audio_setting(music);
+                        } else if id == "settings.vibration" {
+                          this.app.toggle_vibration_setting();
+                        } else {
+                          this.app.settings.reduced_motion = !enabled;
+                          this.app.persist_settings();
+                        }
+                        cx.notify();
+                      }));
+
+                      let row = setting_row(palette);
+                      let row = if audio {
+                        row.py(px(6.0)).child(slider_control_layout(
+                          super::volume::volume_control(
+                            &self.volume_sliders[usize::from(!music)],
+                            switch_label,
+                            enabled,
+                            suffix.is_none(),
+                            palette,
+                            cx,
+                          ),
+                          toggle.w(px(48.0)).flex_none(),
+                          40.0,
+                        ))
+                      } else {
+                        row.child(toggle)
+                      };
+                      rows.push(row);
+                      if id == "settings.ambient_sound"
+                        && let Some(picker) = ambient_track_row.take()
+                      {
+                        rows.push(picker);
+                      }
+                    }
+                    rows
+                  }))
+                  .child(
+                    div().py(px(8.0)).child(
+                      action_button(
+                        "m-settings-restart-tutorial",
+                        t!("settings.start_tutorial").to_string(),
+                        ActionButtonStyle::modal(palette)
+                          .bg(palette.surface)
+                          .text_color(palette.foreground)
+                          .border(false)
+                          .full_width(true),
+                      )
+                      .hover(move |style| style.bg(rgb(palette.surface_elevated)))
+                      .active(move |style| style.bg(rgb(palette.surface_elevated)))
+                      .on_click(cx.listener(|this, _, _, cx| this.launch_tutorial(cx))),
+                    ),
+                  ),
+              ),
           ),
       )
       .into_any_element()

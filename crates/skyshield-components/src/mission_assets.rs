@@ -667,10 +667,57 @@ const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
 pub const MENU_BRAND_TOP: f32 = 14.0;
 pub const MENU_CARD_MAX_HEIGHT: f32 = 84.0;
-// Cards can shrink to this on short viewports before Home scrolls.
-pub const MENU_CARD_MIN_HEIGHT: f32 = 76.0;
-// Brand block, four minimum cards, spacer, footer buttons and links, and seven gaps.
-pub const MENU_MIN_HEIGHT: f32 = 246.0 + 4.0 * MENU_CARD_MIN_HEIGHT + 48.0 + 44.0 + 7.0 * 12.0;
+// Brand block, four full-height cards, footer buttons and links, and six gaps.
+pub const MENU_MIN_HEIGHT: f32 = 218.0 + 4.0 * MENU_CARD_MAX_HEIGHT + 48.0 + 44.0 + 6.0 * 12.0;
+
+// Leave room for two columns after viewport padding and mobile safe insets.
+pub const WIDE_MIN_WIDTH: f32 = 720.0;
+pub const WIDE_MIN_HEIGHT: f32 = 400.0;
+pub const WIDE_CONTENT_WIDTH: f32 = 808.0;
+pub const WIDE_GAP: f32 = 12.0;
+
+pub fn wide_layout(width: f32, height: f32) -> bool {
+  width >= WIDE_MIN_WIDTH && height >= WIDE_MIN_HEIGHT
+}
+
+pub fn wide_column_center(width: f32) -> f32 {
+  let content_width = (width - 24.0).min(WIDE_CONTENT_WIDTH);
+  (width - content_width) * 0.5 + (content_width - WIDE_GAP) * 0.25
+}
+
+#[cfg(test)]
+mod responsive_layout_tests {
+  use super::*;
+
+  #[test]
+  fn wide_layout_requires_width_and_height() {
+    assert!(wide_layout(800.0, 424.0));
+    assert!(wide_layout(720.0, 400.0));
+    assert!(!wide_layout(719.0, 700.0));
+    assert!(!wide_layout(900.0, 399.0));
+    assert!(!wide_layout(430.0, 880.0));
+  }
+
+  #[test]
+  fn wide_column_center_tracks_centered_content() {
+    assert_eq!(wide_column_center(832.0), 211.0);
+    assert_eq!(wide_column_center(1032.0), 311.0);
+  }
+
+  #[test]
+  fn flying_brand_ends_at_home_logo_center() {
+    for (width, height) in [
+      (430.0, 880.0),
+      (800.0, 480.0),
+      (1032.0, 700.0),
+      (900.0, 479.0),
+    ] {
+      let expected = width * 0.5;
+      assert_eq!(flying_brand_center(width, height, 0.0), width * 0.5);
+      assert_eq!(flying_brand_center(width, height, 1.0), expected);
+    }
+  }
+}
 
 // The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
 const LOGO_RING_RATIO: f32 = 100.0 / 256.0;
@@ -989,7 +1036,11 @@ fn city(
   .into_any_element()
 }
 
-pub fn flying_brand(palette: GuiPalette, progress: f32) -> AnyElement {
+fn flying_brand_center(width: f32, _height: f32, _progress: f32) -> f32 {
+  width * 0.5
+}
+
+pub fn flying_brand(palette: GuiPalette, progress: f32, (width, height): (f32, f32)) -> AnyElement {
   let remaining = 1.0 - progress;
   let splash_height = SPLASH_LOGO + BRAND_GAP + BRAND_TITLE_HEIGHT + LOADING_GAP + LOADING_HEIGHT;
   div()
@@ -997,6 +1048,9 @@ pub fn flying_brand(palette: GuiPalette, progress: f32) -> AnyElement {
     .top(gpui_kit::relative(0.5 * remaining))
     .mt(px(
       (MENU_TOP + MENU_BRAND_TOP) * progress - splash_height * 0.5 * remaining,
+    ))
+    .left(px(
+      flying_brand_center(width, height, progress) - width * 0.5,
     ))
     .w_full()
     .flex()

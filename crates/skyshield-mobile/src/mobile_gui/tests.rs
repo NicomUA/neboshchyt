@@ -17,6 +17,45 @@ fn test_state(settings: PathBuf, stats: PathBuf) -> skyshield_core::app::AppStat
 }
 
 #[gpui::test]
+fn starting_a_game_resets_gameplay_scroll(cx: &mut gpui::TestAppContext) {
+  use gpui::{point, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("start-scroll-reset");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    super::MobileSkyShield::with_app(test_state(settings, stats), window, cx)
+  });
+  window
+    .update(cx, |game, _, cx| {
+      game.playing_scroll.set_offset(point(px(0.0), px(-72.0)));
+      game.start_game(super::Level::Easy, cx);
+      assert_eq!(game.playing_scroll.offset().y, px(0.0));
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn reverse_radar_morph_uses_gameplay_scroll_offset(cx: &mut gpui::TestAppContext) {
+  use gpui::{point, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("morph-scroll");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    super::MobileSkyShield::with_app(test_state(settings, stats), window, cx)
+  });
+  window
+    .update(cx, |game, _, _| {
+      assert_eq!(game.morph_scroll_offset(false), 0.0);
+      game.playing_scroll.set_offset(point(px(0.0), px(-72.0)));
+      assert_eq!(game.morph_scroll_offset(false), -72.0);
+      assert_eq!(game.morph_scroll_offset(true), 0.0);
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::TestAppContext) {
   use super::{Level, MobileSkyShield, Screen};
   use gpui::{px, size};
@@ -334,6 +373,50 @@ fn custom_time_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppCo
         }
       })
       .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+  }
+}
+
+#[gpui::test]
+fn settings_columns_adapt_to_the_viewport(cx: &mut gpui::TestAppContext) {
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  for (width, wide) in [(800.0, true), (430.0, false)] {
+    let (settings, stats, dir) = temp_paths(if wide {
+      "settings-wide"
+    } else {
+      "settings-narrow"
+    });
+    let window = cx.open_window(size(px(width), px(1200.0)), |window, cx| {
+      let mut app = test_state(settings, stats);
+      app.screen = super::Screen::Settings;
+      super::MobileSkyShield::with_app(app, window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    visual.update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    let left = visual
+      .debug_bounds("settings-left-column")
+      .expect("left column");
+    let right = visual
+      .debug_bounds("settings-right-column")
+      .expect("right column");
+    assert!(left.size.width > px(0.0) && right.size.width > px(0.0));
+    if wide {
+      assert!(
+        left.right() <= right.left(),
+        "left={left:?}, right={right:?}"
+      );
+      assert_eq!(left.top(), right.top());
+    } else {
+      assert!(
+        left.bottom() <= right.top(),
+        "left={left:?}, right={right:?}"
+      );
+      assert_eq!(left.left(), right.left());
+    }
     let _ = std::fs::remove_dir_all(dir);
   }
 }
@@ -1026,6 +1109,65 @@ fn appearance_override_keeps_the_theme_pair_and_auto_restores_ios_appearance(
   assert_eq!(saved.theme, Some(ThemePref::MagmaSolstice));
   assert_eq!(saved.appearance, AppearancePref::Dark);
   let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn orientation_selection_is_persisted(cx: &mut gpui::TestAppContext) {
+  use skyshield_core::settings::{OrientationPref, Settings};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("orientation");
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = test_state(settings.clone(), stats);
+    super::MobileSkyShield::with_app(app, window, cx)
+  });
+  cx.update(|_, cx| {
+    game.update(cx, |game, cx| {
+      game.set_orientation(OrientationPref::Landscape, cx)
+    });
+  });
+  assert_eq!(
+    Settings::load(&settings).orientation,
+    OrientationPref::Landscape
+  );
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn home_uses_a_grid_only_in_wide_viewports(cx: &mut gpui::TestAppContext) {
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  for (name, width, height, wide) in [
+    ("wide-home", 800.0, 480.0, true),
+    ("narrow-home", 393.0, 763.0, false),
+  ] {
+    let (settings, stats, dir) = temp_paths(name);
+    let window = cx.open_window(size(px(width), px(height)), |window, cx| {
+      super::MobileSkyShield::with_app(test_state(settings, stats), window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    visual.update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    let brand = visual.debug_bounds("home-brand").unwrap();
+    let first = visual.debug_bounds("home-card-0").unwrap();
+    let second = visual.debug_bounds("home-card-1").unwrap();
+    let third = visual.debug_bounds("home-card-2").unwrap();
+    let footer = visual.debug_bounds("home-footer").unwrap();
+    assert!(brand.bottom() <= first.top());
+    if wide {
+      assert_eq!(first.top(), second.top());
+      assert!(first.right() <= second.left());
+      assert!(first.bottom() <= third.top());
+      assert!((f32::from(brand.left() + brand.size.width / 2.0) - width / 2.0).abs() < 1.0);
+    } else {
+      assert!(first.bottom() <= second.top());
+      assert!(second.bottom() <= third.top());
+    }
+    assert!(third.bottom() <= footer.top());
+    let _ = std::fs::remove_dir_all(dir);
+  }
 }
 
 #[gpui::test]

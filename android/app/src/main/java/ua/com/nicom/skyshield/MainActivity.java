@@ -76,6 +76,23 @@ public final class MainActivity extends NativeActivity {
     super.onSaveInstanceState(outState);
   }
 
+  public boolean isTablet() {
+    return TabletOrientation.isTablet(
+      getResources().getConfiguration().smallestScreenWidthDp
+    );
+  }
+
+  public void setTabletOrientation(int preference) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed()) {
+        return;
+      }
+      setRequestedOrientation(
+        TabletOrientation.requestedOrientation(isTablet(), preference)
+      );
+    });
+  }
+
   public long getLaunchId() {
     return launchId;
   }

@@ -30,6 +30,16 @@ pub enum AppearancePref {
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OrientationPref {
+  #[default]
+  Auto,
+  Portrait,
+  Landscape,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AmbientTrack {
   #[default]
   #[serde(rename = "original", alias = "16bit")]
@@ -83,6 +93,8 @@ pub struct Settings {
   pub theme: Option<ThemePref>,
   #[serde(default)]
   pub appearance: AppearancePref,
+  #[serde(default)]
+  pub orientation: OrientationPref,
   #[serde(default = "default_audio_enabled")]
   pub audio_enabled: bool,
   #[serde(default = "default_vibration_enabled")]
@@ -122,6 +134,7 @@ impl Default for Settings {
       language: None,
       theme: None,
       appearance: AppearancePref::default(),
+      orientation: OrientationPref::default(),
       audio_enabled: default_audio_enabled(),
       vibration_enabled: default_vibration_enabled(),
       ambient_sound: default_audio_enabled(),
@@ -307,6 +320,27 @@ mod tests {
   use super::*;
 
   #[test]
+  fn older_settings_default_to_auto_orientation() {
+    let settings: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.orientation, OrientationPref::Auto);
+  }
+
+  #[test]
+  fn orientation_ids_are_stable() {
+    for (preference, id) in [
+      (OrientationPref::Auto, "\"auto\""),
+      (OrientationPref::Portrait, "\"portrait\""),
+      (OrientationPref::Landscape, "\"landscape\""),
+    ] {
+      assert_eq!(serde_json::to_string(&preference).unwrap(), id);
+      assert_eq!(
+        serde_json::from_str::<OrientationPref>(id).unwrap(),
+        preference
+      );
+    }
+  }
+
+  #[test]
   fn settings_round_trip() {
     let dir = std::env::temp_dir().join(format!("skyshield-game-settings-{}", std::process::id()));
     let path = dir.join("settings.json");
@@ -314,6 +348,7 @@ mod tests {
       language: Some(Lang::Uk),
       theme: Some(ThemePref::AbyssArctic),
       appearance: AppearancePref::Dark,
+      orientation: OrientationPref::Landscape,
       audio_enabled: true,
       vibration_enabled: false,
       ambient_sound: true,

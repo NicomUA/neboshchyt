@@ -1,6 +1,6 @@
 use gpui::{
-  AnimationExt, AssetSource, Bounds, Context, Entity, FontWeight, Pixels, Render, Window, div,
-  prelude::*, px, rgb, rgba,
+  AnimationExt, AssetSource, Bounds, Context, Entity, FontWeight, Pixels, Render, ScrollHandle,
+  Window, div, prelude::*, px, rgb, rgba,
 };
 use gpui_kit::assets::{IconName, icon_assets};
 use gpui_kit::component::Icon;
@@ -17,7 +17,7 @@ use skyshield_core::app::{
 };
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
 use skyshield_core::game::{GameState, Level, Step};
-use skyshield_core::settings::{AppearancePref, ThemePref};
+use skyshield_core::settings::{AppearancePref, OrientationPref, ThemePref};
 use skyshield_core::tutorial::TutorialStep;
 use skyshield_locales::Lang;
 use std::cell::RefCell;
@@ -80,6 +80,7 @@ pub struct MobileSkyShield {
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
+  playing_scroll: ScrollHandle,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
@@ -152,6 +153,7 @@ impl MobileSkyShield {
         crate::launch::record(&mut app.achievements);
         app.audio_active(window.is_window_active());
         app.set_haptic(crate::haptics::play);
+        crate::orientation::apply(app.settings.orientation);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -189,6 +191,7 @@ impl MobileSkyShield {
       time_slider,
       confirm_stats_reset: false,
       flight: None,
+      playing_scroll: ScrollHandle::new(),
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -259,6 +262,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.request_start_game(level, true);
     cx.notify();
   }
@@ -268,6 +274,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.accept_tutorial_offer(true);
     cx.notify();
   }
@@ -277,6 +286,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.start_tutorial(true);
     cx.notify();
   }
@@ -286,6 +298,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.skip_tutorial_offer(true);
     cx.notify();
   }
@@ -299,6 +314,9 @@ impl MobileSkyShield {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
     }
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.replay();
     self.flight = None;
     cx.notify();
@@ -399,6 +417,13 @@ impl MobileSkyShield {
     cx.notify();
   }
 
+  fn set_orientation(&mut self, orientation: OrientationPref, cx: &mut Context<Self>) {
+    self.app.settings.orientation = orientation;
+    self.app.persist_settings();
+    crate::orientation::apply(orientation);
+    cx.notify();
+  }
+
   fn set_appearance(
     &mut self,
     appearance: AppearancePref,
@@ -487,6 +512,9 @@ impl MobileSkyShield {
   fn start_custom_game(&mut self, cx: &mut Context<Self>) {
     self.finish_transition(cx);
     self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.request_custom_game(true);
     cx.notify();
   }

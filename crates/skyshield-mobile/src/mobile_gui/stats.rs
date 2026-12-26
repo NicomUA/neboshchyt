@@ -5,6 +5,7 @@ use skyshield_components::controls::button::{BackButtonVariant, back_button};
 impl MobileSkyShield {
   pub(super) fn render_stats(
     &self,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
@@ -43,10 +44,40 @@ impl MobileSkyShield {
       .child(skyshield_components::screens::stats::content(
         &self.app,
         palette,
+        available,
         panel_heading(palette, t!("stats.title").to_string(), back),
         reset,
       ))
       .into_any_element()
+  }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[gpui::test]
+fn stats_and_achievements_adapt_to_the_viewport(cx: &mut gpui::TestAppContext) {
+  use gpui::{VisualTestContext, size};
+
+  cx.update(gpui_kit::init);
+  for (width, height, wide) in [(800.0, 1200.0, true), (430.0, 1200.0, false)] {
+    let window = cx.open_window(size(px(width), px(height)), |window, cx| {
+      let app = AppState::with_paths(Screen::Stats, None, None);
+      MobileSkyShield::with_app(app, window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    visual.update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    let stats = visual.debug_bounds("stats-left-column").expect("stats");
+    let achievements = visual
+      .debug_bounds("stats-right-column")
+      .expect("achievements");
+    if wide {
+      assert!(stats.right() <= achievements.left());
+      assert_eq!(stats.top(), achievements.top());
+    } else {
+      assert!(stats.bottom() <= achievements.top());
+      assert_eq!(stats.left(), achievements.left());
+    }
   }
 }
 
