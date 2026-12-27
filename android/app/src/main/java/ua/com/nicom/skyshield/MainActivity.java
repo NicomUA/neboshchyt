@@ -1,6 +1,5 @@
 package ua.com.nicom.skyshield;
 
-import android.app.NativeActivity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -23,6 +22,7 @@ import android.view.Window;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import dev.gpui.mobile.GpuiInputActivity;
 import java.io.ByteArrayOutputStream;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -30,7 +30,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-public final class MainActivity extends NativeActivity {
+public final class MainActivity extends GpuiInputActivity {
 
   static {
     // NativeActivity loads its library through native code; Java JNI lookup needs it too.

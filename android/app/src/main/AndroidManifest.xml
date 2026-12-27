@@ -28,5 +28,12 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <!-- Transparent helper for GPUI file prompts (feedback attachment). -->
+    <activity
+      android:name="dev.gpui.mobile.GpuiPathPicker"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density"
+      android:exported="false"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+    />
   </application>
 </manifest>
