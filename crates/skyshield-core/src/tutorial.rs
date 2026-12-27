@@ -7,13 +7,15 @@ pub enum TutorialStep {
   Range,
   Options,
   Mechanic,
+  Scan,
   Destroy,
+  Independent,
   Completed,
 }
 
 impl TutorialStep {
   pub fn is_practical(self) -> bool {
-    matches!(self, Self::Destroy)
+    matches!(self, Self::Scan | Self::Destroy | Self::Independent)
   }
 
   pub fn next_info(self) -> Option<Self> {
@@ -24,8 +26,8 @@ impl TutorialStep {
       Self::Countdown => Some(Self::Range),
       Self::Range => Some(Self::Options),
       Self::Options => Some(Self::Mechanic),
-      Self::Mechanic => Some(Self::Destroy),
-      Self::Destroy | Self::Completed => None,
+      Self::Mechanic => Some(Self::Scan),
+      Self::Scan | Self::Destroy | Self::Independent | Self::Completed => None,
     }
   }
 }
@@ -52,9 +54,10 @@ mod tests {
         TutorialStep::Range,
         TutorialStep::Options,
         TutorialStep::Mechanic,
-        TutorialStep::Destroy,
+        TutorialStep::Scan,
       ]
     );
+    assert!(TutorialStep::Scan.is_practical());
     assert!(TutorialStep::Destroy.is_practical());
     assert!(!TutorialStep::Mechanic.is_practical());
   }

@@ -39,9 +39,9 @@ impl MissionConfig {
       ),
       Level::Extreme => (
         10,
-        Some(20),
+        Some(30),
         Movement::Continuous,
-        Some(Duration::from_secs(90)),
+        Some(Duration::from_secs(120)),
       ),
     };
     Self {
@@ -141,6 +141,33 @@ struct Target {
   damage: Option<usize>,
 }
 
+fn scan_zone(width: u16, offset: u16) -> u16 {
+  let small = width / 5;
+  let large_zones = width % 5;
+  let large_span = (small + 1) * large_zones;
+  if offset < large_span {
+    offset / (small + 1)
+  } else {
+    large_zones + (offset - large_span) / small
+  }
+}
+
+fn scan_zone_bounds(min: u8, width: u16, zone: u16) -> (u8, u8) {
+  let small = width / 5;
+  let large_zones = width % 5;
+  let start = zone * small + zone.min(large_zones);
+  let size = small + u16::from(zone < large_zones);
+  let min = u16::from(min) + start;
+  (min as u8, (min + size - 1) as u8)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hint {
+  Scan,
+  Time,
+  Shots,
+}
+
 pub struct MissionState {
   id: u128,
   config: MissionConfig,
@@ -155,6 +182,8 @@ pub struct MissionState {
   running_since: Option<Instant>,
   elapsed: Duration,
   tutorial: bool,
+  hint: Option<Hint>,
+  scanned_target: Option<usize>,
 }
 
 impl MissionState {
@@ -165,6 +194,7 @@ impl MissionState {
   pub fn tutorial(config: MissionConfig, limits: MissionLimits) -> Result<Self, ConfigError> {
     let mut mission = Self::new(config, limits)?;
     mission.tutorial = true;
+    mission.refresh_choices();
     Ok(mission)
   }
 
@@ -222,6 +252,8 @@ impl MissionState {
       running_since: None,
       elapsed: Duration::ZERO,
       tutorial: false,
+      hint: None,
+      scanned_target: None,
     };
     mission.refresh_choices();
     Ok(mission)
@@ -237,6 +269,52 @@ impl MissionState {
 
   pub fn is_tutorial(&self) -> bool {
     self.tutorial
+  }
+
+  pub fn hint(&self) -> Option<Hint> {
+    self.hint
+  }
+
+  pub fn hint_available(&self, hint: Hint) -> bool {
+    if self.hint.is_some() || self.phase != Phase::Playing {
+      return false;
+    }
+    if !self.tutorial && matches!(self.config.level, Some(Level::Easy)) {
+      return false;
+    }
+    match hint {
+      Hint::Scan => u16::from(self.config.max) - u16::from(self.config.min) + 1 >= 10,
+      Hint::Time => !self.tutorial && self.config.time_limit.is_some(),
+      Hint::Shots => !self.tutorial && self.config.attempt_budget.is_some(),
+    }
+  }
+
+  pub fn use_hint(&mut self, hint: Hint) -> bool {
+    if !self.hint_available(hint) {
+      return false;
+    }
+    self.hint = Some(hint);
+    if hint == Hint::Scan {
+      self.scanned_target = Some(self.target_index);
+    }
+    true
+  }
+
+  pub fn scanned_zone(&self) -> Option<usize> {
+    if self.scanned_target != Some(self.target_index)
+      || !matches!(self.phase, Phase::Playing | Phase::HitFeedback)
+    {
+      return None;
+    }
+    let width = u16::from(self.config.max) - u16::from(self.config.min) + 1;
+    let offset = u16::from(self.round.secret) - u16::from(self.config.min);
+    Some(usize::from(scan_zone(width, offset)))
+  }
+
+  pub fn scanned_range(&self) -> Option<(u8, u8)> {
+    let zone = u16::try_from(self.scanned_zone()?).ok()?;
+    let width = u16::from(self.config.max) - u16::from(self.config.min) + 1;
+    Some(scan_zone_bounds(self.config.min, width, zone))
   }
 
   pub fn phase(&self) -> Phase {
@@ -275,10 +353,16 @@ impl MissionState {
     self.attempts_spent
   }
 
-  pub fn attempts_remaining(&self) -> Option<usize> {
+  pub fn attempt_budget(&self) -> Option<usize> {
     self
       .config
       .attempt_budget
+      .map(|budget| budget.saturating_add(usize::from(self.hint == Some(Hint::Shots)) * 5))
+  }
+
+  pub fn attempts_remaining(&self) -> Option<usize> {
+    self
+      .attempt_budget()
       .map(|budget| budget.saturating_sub(self.attempts_spent))
   }
 
@@ -294,10 +378,15 @@ impl MissionState {
   }
 
   pub fn time_remaining(&self, now: Instant) -> Option<Duration> {
-    self
-      .config
-      .time_limit
-      .map(|limit| limit.saturating_sub(self.elapsed(now)))
+    self.config.time_limit.map(|limit| {
+      limit
+        .saturating_add(if self.hint == Some(Hint::Time) {
+          Duration::from_secs(30)
+        } else {
+          Duration::ZERO
+        })
+        .saturating_sub(self.elapsed(now))
+    })
   }
 
   pub fn clock_seconds(&self, now: Instant) -> Option<u64> {
@@ -406,10 +495,14 @@ impl MissionState {
   }
 
   fn refresh_choices(&mut self) {
-    let count = match self.config.level {
-      Some(Level::Easy) => 10,
-      Some(_) => 20,
-      None => self.round.button_count(),
+    let count = if self.tutorial {
+      20
+    } else {
+      match self.config.level {
+        Some(Level::Easy) => 10,
+        Some(_) => 20,
+        None => self.round.button_count(),
+      }
     };
     self.round.buttons = self.round.build_buttons_with(count, &mut self.rng);
   }

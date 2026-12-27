@@ -5,6 +5,66 @@ fn app() -> AppState {
 }
 
 #[test]
+fn hint_menu_pauses_input_and_cancel_preserves_choices() {
+  let mut app = app();
+  app.start_game(Level::Medium, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  let choices = round(&app).current_buttons().to_vec();
+  assert!(app.open_hint_menu(now + Duration::from_secs(1)));
+  assert!(!app.accepts_guesses());
+  assert!(
+    app
+      .guess_at(choices[0], now + Duration::from_secs(5))
+      .is_none()
+  );
+  assert_eq!(
+    app.mission().unwrap().elapsed(now + Duration::from_secs(5)),
+    Duration::from_secs(1)
+  );
+  app.set_window_active(false);
+  app.set_window_active(true);
+  assert!(!app.accepts_guesses());
+  app.close_hint_menu(now + Duration::from_secs(5));
+  assert_eq!(round(&app).current_buttons(), choices);
+  assert_eq!(app.mission().unwrap().hint(), None);
+  assert!(app.accepts_guesses());
+}
+
+#[test]
+fn opening_help_after_time_expires_cannot_rescue_the_mission() {
+  let mut app = app();
+  app.start_game(Level::Medium, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert!(!app.open_hint_menu(now + Duration::from_secs(180)));
+  assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+  assert_eq!(app.mission().unwrap().hint(), None);
+}
+
+#[test]
+fn ordinary_training_hides_hints_while_tutorial_allows_only_scan() {
+  let mut app = app();
+  let now = Instant::now();
+  app.start_game(Level::Easy, false);
+  app.mark_playing_frame(now);
+  assert!(!app.open_hint_menu(now));
+
+  assert!(app.start_tutorial(false));
+  app.mark_playing_frame(now);
+  for _ in 0..7 {
+    app.tutorial_next(now);
+  }
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Scan));
+  assert!(app.open_hint_menu(now));
+  let mission = app.mission().unwrap();
+  assert!(mission.hint_available(Hint::Scan));
+  assert!(!mission.hint_available(Hint::Time));
+  assert!(!mission.hint_available(Hint::Shots));
+  app.close_hint_menu(now);
+}
+
+#[test]
 fn app_state_can_move_to_a_background_thread() {
   fn assert_send<T: Send>() {}
   assert_send::<AppState>();
@@ -170,7 +230,7 @@ fn custom_game_offer_skip_starts_the_original_custom_config() {
 }
 
 #[test]
-fn tutorial_pauses_info_steps_and_completes_after_one_guided_hit() {
+fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
   let dir = std::env::temp_dir().join(format!(
     "skyshield-game-tutorial-flow-{}",
     std::process::id()
@@ -200,13 +260,21 @@ fn tutorial_pauses_info_steps_and_completes_after_one_guided_hit() {
     TutorialStep::Range,
     TutorialStep::Options,
     TutorialStep::Mechanic,
-    TutorialStep::Destroy,
+    TutorialStep::Scan,
   ] {
     app.tutorial_next(now);
     assert_eq!(app.tutorial_step(), Some(expected));
   }
   assert!(app.mission().unwrap().is_running());
   assert!(app.accepts_guesses());
+  let mission = app.mission().unwrap();
+  assert_eq!(mission.config().min, 1);
+  assert_eq!(mission.config().max, 30);
+  assert_eq!(mission.config().target_count, 2);
+  assert_eq!(mission.round().current_buttons().len(), 20);
+  assert!(app.open_hint_menu(now));
+  assert!(app.choose_hint(Hint::Scan, now));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
   let secret = round(&app).secret;
   let wrong = if secret == 1 { 2 } else { 1 };
   assert!(app.accepts_number(secret));
@@ -215,6 +283,10 @@ fn tutorial_pauses_info_steps_and_completes_after_one_guided_hit() {
   assert_eq!(app.guess(secret), Some(Feedback::Hit));
   assert_eq!(app.mission().unwrap().hits(), 1);
   app.advance_mission(now + Duration::from_secs(1), true);
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Independent));
+  let secret = round(&app).secret;
+  assert_eq!(app.guess(secret), Some(Feedback::Hit));
+  app.advance_mission(now + Duration::from_secs(2), true);
   assert_eq!(app.outcome(), Some(Outcome::Won));
   assert_eq!(app.tutorial_step(), Some(TutorialStep::Completed));
   assert!(Settings::load(&settings_path).tutorial_completed);
@@ -234,6 +306,52 @@ fn tutorial_pauses_info_steps_and_completes_after_one_guided_hit() {
   assert_eq!(app.tutorial_step(), Some(TutorialStep::Objective));
   assert!(matches!(app.screen, Screen::Playing));
   let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn tutorial_timeout_allows_retry_or_exit_without_completing() {
+  for step in [
+    TutorialStep::Scan,
+    TutorialStep::Destroy,
+    TutorialStep::Independent,
+  ] {
+    let mut app = app();
+    assert!(app.start_tutorial(false));
+    let now = Instant::now();
+    app.mark_playing_frame(now);
+    for _ in 0..7 {
+      app.tutorial_next(now);
+    }
+    if step != TutorialStep::Scan {
+      assert!(app.open_hint_menu(now));
+      assert!(app.choose_hint(Hint::Scan, now));
+    }
+    if step == TutorialStep::Independent {
+      assert_eq!(app.guess(round(&app).secret), Some(Feedback::Hit));
+      app.advance_mission(now + Duration::from_secs(1), true);
+    }
+    assert_eq!(app.tutorial_step(), Some(step));
+    app.advance_mission(now + Duration::from_secs(601), true);
+    assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+    assert_eq!(app.tutorial_step(), None);
+    assert!(!app.settings.tutorial_completed);
+    assert_eq!(app.stats.totals(None).completed(), 0);
+
+    app.replay();
+    app.finish_transition();
+    assert!(app.mission().unwrap().is_tutorial());
+    assert_eq!(app.tutorial_step(), Some(TutorialStep::Objective));
+    assert!(!app.settings.tutorial_completed);
+    app.mark_playing_frame(now);
+    for _ in 0..7 {
+      app.tutorial_next(now);
+    }
+    app.advance_mission(now + Duration::from_secs(601), true);
+    assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+    app.begin_transition(Screen::Menu { selected: 0 }, false);
+    assert!(matches!(app.screen, Screen::Menu { .. }));
+    assert!(!app.settings.tutorial_completed);
+  }
 }
 
 #[test]

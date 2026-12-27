@@ -19,6 +19,78 @@ fn exact(target_count: usize, attempt_budget: Option<usize>) -> MissionConfig {
 }
 
 #[test]
+fn hints_are_single_use_and_leave_the_config_unchanged() {
+  let config = MissionConfig {
+    min: 1,
+    max: 50,
+    time_limit: Some(Duration::from_secs(60)),
+    ..exact(1, Some(10))
+  };
+  let now = Instant::now();
+  let mut mission = MissionState::seeded(config, LIMITS, 3, 0).unwrap();
+  let choices = mission.round().current_buttons().to_vec();
+  assert!(mission.use_hint(Hint::Time));
+  assert!(!mission.use_hint(Hint::Shots));
+  assert_eq!(mission.time_remaining(now), Some(Duration::from_secs(90)));
+  assert_eq!(mission.config().time_limit, config.time_limit);
+  assert_eq!(mission.round().current_buttons(), choices);
+  let mut next = MissionState::seeded(config, LIMITS, 4, 0).unwrap();
+  assert!(next.use_hint(Hint::Shots));
+  assert_eq!(next.attempt_budget(), Some(15));
+  assert_eq!(next.attempts_remaining(), Some(15));
+  assert_eq!(crate::app::mission_attempts(&next), "0 / 15");
+  assert_eq!(next.config().attempt_budget, Some(10));
+}
+
+#[test]
+fn scan_zones_partition_every_supported_range_evenly() {
+  for width in 10..=256 {
+    let mut counts = [0_u16; 5];
+    for offset in 0..width {
+      counts[usize::from(scan_zone(width, offset))] += 1;
+    }
+    assert_eq!(counts.iter().sum::<u16>(), width);
+    assert!(counts[0] - counts[4] <= 1);
+    assert!(counts.windows(2).all(|pair| pair[0] >= pair[1]));
+    let mut next = 0_u16;
+    for zone in 0..5 {
+      let (min, max) = scan_zone_bounds(0, width, zone);
+      assert_eq!(u16::from(min), next);
+      for number in min..=max {
+        assert_eq!(scan_zone(width, u16::from(number)), zone);
+      }
+      next = u16::from(max) + 1;
+    }
+    assert_eq!(next, width);
+  }
+}
+
+#[test]
+fn scan_stays_visible_until_the_target_is_destroyed() {
+  let mut small = MissionState::seeded(exact(1, None), LIMITS, 3, 0).unwrap();
+  assert!(!small.use_hint(Hint::Scan));
+  assert!(!small.use_hint(Hint::Shots));
+  assert!(!small.use_hint(Hint::Time));
+  let config = MissionConfig {
+    min: 1,
+    max: 30,
+    ..exact(2, None)
+  };
+  let mut mission = MissionState::seeded(config, LIMITS, 3, 0).unwrap();
+  let secret = mission.round().secret;
+  let choices = mission.round().current_buttons().to_vec();
+  assert!(mission.use_hint(Hint::Scan));
+  assert_eq!(mission.round().current_buttons(), choices);
+  assert_eq!(mission.scanned_zone(), Some(usize::from((secret - 1) / 6)));
+  let now = Instant::now();
+  mission.start(now);
+  assert_eq!(mission.guess(secret, now), Some(Feedback::Hit));
+  assert_eq!(mission.scanned_zone(), Some(usize::from((secret - 1) / 6)));
+  mission.complete_hit(now);
+  assert_eq!(mission.scanned_zone(), None);
+}
+
+#[test]
 fn last_attempt_wins_only_when_all_targets_are_hit() {
   let now = Instant::now();
   for (targets, expected) in [(1, Outcome::Won), (2, Outcome::AttemptsExhausted)] {
@@ -194,7 +266,7 @@ fn preset_limits_match_requested_balance() {
     (Level::Easy, 1, None, None),
     (Level::Medium, 3, Some(24), Some(180)),
     (Level::Hard, 5, Some(15), Some(120)),
-    (Level::Extreme, 10, Some(20), Some(90)),
+    (Level::Extreme, 10, Some(30), Some(120)),
   ] {
     let config = MissionConfig::preset(level);
     assert_eq!(config.target_count, targets);
