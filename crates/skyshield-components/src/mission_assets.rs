@@ -226,6 +226,13 @@ fn radar_target_opacity(
   }
 }
 
+fn scanned_target_angle(zone: usize, angle: f32) -> f32 {
+  let sector_width = std::f32::consts::TAU / 5.0;
+  let start = -std::f32::consts::FRAC_PI_2 + zone as f32 * sector_width;
+  let fraction = 0.5 + 0.35 * angle.sin();
+  start + sector_width * fraction
+}
+
 pub fn radar(
   mission: &MissionState,
   size: f32,
@@ -245,12 +252,48 @@ pub fn radar(
   let sweep_angle = motion + SWEEP_START;
   let mask_targets = targets_masked(mission.phase(), movement_time);
   let hit_feedback = mission.phase() == Phase::HitFeedback;
+  let scanned_zone = mission.scanned_zone();
+  let scan_label = mission.scanned_range().map(|(min, max)| {
+    div()
+      .absolute()
+      .bottom(px(8.0))
+      .left_0()
+      .right_0()
+      .flex()
+      .justify_center()
+      .child(
+        div()
+          .px(px(8.0))
+          .py(px(4.0))
+          .rounded(px(8.0))
+          .bg(rgb(palette.surface_elevated))
+          .text_color(rgb(palette.foreground))
+          .text_xs()
+          .child(t!("play.hint_zone", min = min, max = max).to_string()),
+      )
+  });
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
     move |bounds, _, window, _| {
       let cx = f32::from(bounds.center().x).round();
       let cy = f32::from(bounds.center().y).round();
       let radius = size * 0.48;
+      if let Some(zone) = scanned_zone {
+        let mut sector = PathBuilder::fill();
+        sector.move_to(point(px(cx), px(cy)));
+        for step in 0..=24 {
+          let angle = -std::f32::consts::FRAC_PI_2
+            + std::f32::consts::TAU * (zone as f32 + step as f32 / 24.0) / 5.0;
+          sector.line_to(point(
+            px(cx + radius * angle.cos()),
+            px(cy + radius * angle.sin()),
+          ));
+        }
+        sector.close();
+        if let Ok(path) = sector.build() {
+          window.paint_path(path, rgb(palette.accent).opacity(0.25));
+        }
+      }
       // Grid lines: stepped pixel rings instead of smooth anti-aliased circles.
       for fraction in [0.25, 0.50, 0.75] {
         paint_ring(
@@ -346,6 +389,10 @@ pub fn radar(
               Movement::Continuous => motion * 0.50,
               _ => 0.0,
             };
+          let angle = match (active, scanned_zone) {
+            (true, Some(zone)) => scanned_target_angle(zone, angle),
+            _ => angle,
+          };
           let approach =
             if active && movement_time.is_some() && mission.config().movement == Movement::OnMiss {
               mission.round().attempts.min(8) as f32 * size * 0.004
@@ -374,6 +421,7 @@ pub fn radar(
           )
         }),
     )
+    .children(scan_label)
     .child(
       div()
         .absolute()
@@ -585,10 +633,7 @@ pub fn attempt_meter(
   on_clock_bounds: impl Fn(Option<gpui::Bounds<gpui::Pixels>>) + 'static,
 ) -> AnyElement {
   let label = skyshield_core::app::mission_attempts(mission);
-  let (count, filled) = match (
-    mission.config().attempt_budget,
-    mission.attempts_remaining(),
-  ) {
+  let (count, filled) = match (mission.attempt_budget(), mission.attempts_remaining()) {
     (Some(budget), Some(remaining)) => {
       let count = budget.min(20);
       (count, remaining.saturating_mul(count).div_ceil(budget))

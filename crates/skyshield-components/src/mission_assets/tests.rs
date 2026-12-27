@@ -68,6 +68,18 @@ fn only_the_active_target_is_drawn_while_the_sweep_masks_targets() {
 }
 
 #[test]
+fn scanned_target_stays_inside_its_sector_as_it_moves() {
+  let sector_width = std::f32::consts::TAU / 5.0;
+  for zone in 0..5 {
+    let start = -std::f32::consts::FRAC_PI_2 + zone as f32 * sector_width;
+    for step in -100..=100 {
+      let angle = scanned_target_angle(zone, step as f32 * 0.37);
+      assert!(angle > start && angle < start + sector_width);
+    }
+  }
+}
+
+#[test]
 fn sweep_lighting_wraps_across_zero() {
   let motion = std::f32::consts::TAU - 0.1;
   assert_eq!(sweep_target_opacity(0.05, motion), 1.0);

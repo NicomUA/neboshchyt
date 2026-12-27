@@ -52,6 +52,8 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     time_slider,
     confirm_stats_reset: false,
     focus_handle: cx.focus_handle(),
+    hint_trigger_focus: cx.focus_handle().tab_stop(true),
+    hint_menu_focus: cx.focus_handle().tab_stop(true),
     win_selected: 0,
     confirm_quit: false,
     flight: None,
@@ -63,6 +65,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     chip_numbers: Rc::new(RefCell::new(Vec::new())),
     chip_bounds: Rc::new(RefCell::new(Vec::new())),
     radar_bounds: Rc::new(RefCell::new(None)),
+    hint_bounds: Rc::new(RefCell::new(None)),
     attempt_bounds: Rc::new(RefCell::new(None)),
     countdown_bounds: Rc::new(RefCell::new(None)),
     numberline_bounds: Rc::new(RefCell::new(None)),
@@ -443,6 +446,53 @@ fn every_desktop_screen_and_transition_renders(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn help_keyboard_opens_and_escape_restores_focus_without_consuming_hint(cx: &mut TestAppContext) {
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (window, _, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-help-keys");
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.start_game(Level::Medium, window, cx);
+      game.finish_transition(window, cx);
+      game.app.mark_playing_frame(Instant::now());
+      window.focus(&game.focus_handle, cx);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  visual.simulate_keystrokes("h");
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, window, _| {
+      assert!(game.app.hint_menu_open());
+      assert!(game.hint_menu_focus.is_focused(window));
+    })
+    .unwrap();
+  visual.simulate_keystrokes("escape");
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, window, cx| {
+      assert!(!game.app.hint_menu_open());
+      assert!(game.app.mission().unwrap().hint().is_none());
+      assert!(game.hint_trigger_focus.is_focused(window));
+      game.confirm_quit = true;
+      cx.notify();
+    })
+    .unwrap();
+  visual.simulate_keystrokes("h");
+  window
+    .update(&mut visual, |game, _, _| {
+      assert!(game.confirm_quit);
+      assert!(!game.app.hint_menu_open());
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn gameplay_renders_guess_states_and_result_modals(cx: &mut TestAppContext) {
   cx.update(gpui_kit::init);
   let (window, _, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-gameplay");
@@ -460,6 +510,27 @@ fn gameplay_renders_guess_states_and_result_modals(cx: &mut TestAppContext) {
     .update(&mut visual, |game, window, cx| {
       game.finish_transition(window, cx);
       game.app.mark_playing_frame(Instant::now());
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  let help = window
+    .update(&mut visual, |game, _, _| {
+      game.hint_bounds.borrow().expect("help button bounds")
+    })
+    .unwrap();
+  assert!(f32::from(help.size.width) >= 44.0 && f32::from(help.size.height) >= 44.0);
+  window
+    .update(&mut visual, |game, _, cx| {
+      assert!(game.app.open_hint_menu(Instant::now()));
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+
+  window
+    .update(&mut visual, |game, _, cx| {
+      game.app.close_hint_menu(Instant::now());
       cx.notify();
     })
     .unwrap();
@@ -937,16 +1008,44 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
   window
     .update(&mut visual, |game, _, cx| {
       game.app.tutorial_next(Instant::now());
-      game.app.mark_playing_frame(Instant::now());
       cx.notify();
     })
     .unwrap();
+  draw(&mut visual);
+  let now = Instant::now();
+  window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Scan));
+      assert!(game.hint_bounds.borrow().is_some());
+      assert_eq!(
+        game.app.mission().unwrap().round().current_buttons().len(),
+        20
+      );
+      assert_eq!(game.app.mission().unwrap().config().min, 1);
+      assert_eq!(game.app.mission().unwrap().config().max, 30);
+      assert_eq!(game.app.mission().unwrap().config().target_count, 2);
+      game.app.mark_playing_frame(now);
+      assert!(game.app.open_hint_menu(now));
+      assert!(game.app.hint_menu_open());
+      assert!(
+        game
+          .app
+          .choose_hint(skyshield_core::game::mission::Hint::Scan, now)
+      );
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
+    })
+    .unwrap();
+  draw(&mut visual);
+  let now = Instant::now();
   window
     .update(&mut visual, |game, o, cx| {
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
       let secret = game.app.mission().unwrap().round().secret;
       assert!(game.guess(secret, o, cx));
-      game.app.advance_mission(Instant::now(), true);
+      game.app.advance_mission(now, true);
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      let next_secret = game.app.mission().unwrap().round().secret;
+      assert!(game.guess(next_secret, o, cx));
+      game.app.advance_mission(now + Duration::from_secs(1), true);
       cx.notify();
     })
     .unwrap();

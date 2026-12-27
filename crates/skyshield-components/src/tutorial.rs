@@ -163,6 +163,11 @@ pub fn step_copy(step: TutorialStep) -> (String, String) {
       t!("tutorial.mechanic_title").to_string(),
       t!("tutorial.mechanic_body").to_string(),
     ),
+    TutorialStep::Scan => (
+      t!("tutorial.scan_title").to_string(),
+      t!("tutorial.scan_body").to_string(),
+    ),
+    TutorialStep::Independent => (String::new(), String::new()),
     TutorialStep::Destroy => (
       t!("tutorial.destroy_title").to_string(),
       t!("tutorial.destroy_body").to_string(),
