@@ -10,6 +10,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  SKYSHIELD_FEEDBACK_URL: ${{ secrets.SKYSHIELD_FEEDBACK_URL }}
+
 jobs:
   prepare-release:
     if: github.ref == 'refs/heads/main'
