@@ -18,7 +18,8 @@ runs:
   steps:
     - uses: ./.github/actions/setup
       with:
-        workspaces: . -> target
+        # ios/project.yml sets CARGO_TARGET_DIR to the mobile crate's own target/.
+        workspaces: . -> crates/skyshield-mobile/target
     - name: Install XcodeGen
       shell: bash
       env:
