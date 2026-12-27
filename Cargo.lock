@@ -6975,6 +6975,7 @@ dependencies = [
  "serde_json",
  "skyshield-core",
  "skyshield-locales",
+ "ureq",
 ]
 
 [[package]]

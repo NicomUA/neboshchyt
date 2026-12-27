@@ -9,8 +9,7 @@ use ratatui::{
 };
 use rust_i18n::t;
 use skyshield_core::app::{
-  BUG_REPORT_URL, OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL,
-  VERSION_LABEL,
+  OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL, VERSION_LABEL,
 };
 use skyshield_core::game::{
   Level,
@@ -22,13 +21,12 @@ use std::num::NonZeroU16;
 use super::{Screen, custom::CustomSetup, mission_screen, sprites::DisplayMode};
 
 // Footer links share the desktop's localized labels (`menu.*_label`).
-pub(super) fn home_links() -> [(String, &'static str); 5] {
+pub(super) fn home_links() -> [(String, &'static str); 4] {
   [
     (SITE_LABEL.to_string(), SITE_URL),
     (t!("menu.u24_label").to_string(), SUPPORT_U24_URL),
     (t!("menu.savelife_label").to_string(), SUPPORT_SAVELIFE_URL),
     (t!("menu.oldboi_label").to_string(), OLDBOI_URL),
-    (t!("menu.bug_report_label").to_string(), BUG_REPORT_URL),
   ]
 }
 
@@ -53,7 +51,7 @@ pub(super) fn draw_splash(
     Constraint::Length(2),
     Constraint::Length(1),
     Constraint::Length(1),
-    Constraint::Length((Level::ALL.len() + 4) as u16),
+    Constraint::Length((Level::ALL.len() + 5) as u16),
     Constraint::Fill(1),
   ])
   .split(area);
@@ -99,6 +97,9 @@ pub(super) fn draw_splash(
   );
   items.push(
     ListItem::new(t!("cli.settings_title").to_string()).style(Style::default().fg(Color::Blue)),
+  );
+  items.push(
+    ListItem::new(t!("cli.feedback_item").to_string()).style(Style::default().fg(Color::Yellow)),
   );
   let mut state = ListState::default().with_selected(Some(selected));
   frame.render_stateful_widget(
@@ -152,7 +153,7 @@ pub(super) fn handle_splash_key(
       if next == Level::ALL.len() + 1 {
         next += 1;
       }
-      *selected = next.min(Level::ALL.len() + 3);
+      *selected = next.min(Level::ALL.len() + 4);
     }
     KeyCode::Enter => {
       if *selected < Level::ALL.len() {
@@ -164,6 +165,8 @@ pub(super) fn handle_splash_key(
       } else if *selected == Level::ALL.len() + 3 {
         let selected = super::settings::language_index(settings.language);
         return Some(Screen::Settings { selected });
+      } else if *selected == Level::ALL.len() + 4 {
+        return Some(Screen::Feedback(super::feedback::FeedbackForm::default()));
       }
     }
     _ => {}
@@ -171,14 +174,11 @@ pub(super) fn handle_splash_key(
   None
 }
 
-// Terminal adapter of the shared version badge: version text plus a bug-report
-// hyperlink, one row above the bottom border so it does not overwrite the frame.
+// Terminal adapter of the shared version badge: plain version text one row above
+// the bottom border so it does not overwrite the frame.
 pub(super) fn draw_version_badge(frame: &mut Frame, area: Rect) {
-  let label = t!("menu.bug_report_label").to_string();
   let version_width = VERSION_LABEL.len() as u16;
-  let bug_width = label.chars().count() as u16;
-  let total = version_width + bug_width + 2;
-  if area.width < total + 4 || area.height < 4 {
+  if area.width < version_width + 4 || area.height < 4 {
     return;
   }
   let y = area.bottom() - 2;
@@ -186,14 +186,6 @@ pub(super) fn draw_version_badge(frame: &mut Frame, area: Rect) {
   frame.render_widget(
     Paragraph::new(VERSION_LABEL).style(Style::default().fg(Color::DarkGray)),
     Rect::new(version_x, y, version_width, 1),
-  );
-  let _ = write_link(
-    frame.buffer_mut(),
-    version_x - bug_width - 2,
-    y,
-    &label,
-    BUG_REPORT_URL,
-    Style::default().fg(Color::DarkGray),
   );
 }
 
@@ -220,9 +212,6 @@ pub(super) fn draw_home_links(frame: &mut Frame, area: Rect, focused: Option<usi
 fn home_links_focus_color(index: usize) -> Color {
   if index == 3 {
     return Color::Yellow;
-  }
-  if index == 4 {
-    return Color::Red;
   }
 
   Color::Cyan

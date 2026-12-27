@@ -1,3 +1,4 @@
+use super::feedback::handle_feedback_key;
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 use skyshield_core::game::mission::{Feedback, MissionLimits, MissionState, Movement};
@@ -501,9 +502,56 @@ fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
   assert!(row.contains("\x1b]8;;https://u24.gov.ua/uk\x1b\\UNITED24\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\Come Back Alive\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OldBoi\x1b]8;;\x1b\\"));
-  assert!(
-    row.contains("\x1b]8;;https://forms.gle/ru7xhMr3QqfWfrsr7\x1b\\REPORT A BUG\x1b]8;;\x1b\\")
-  );
+  // The bug-report link is gone from the footer; feedback is a menu item now.
+  assert!(!row.contains("forms.gle"));
+}
+
+#[test]
+fn feedback_is_a_menu_item_after_settings_and_opens_the_form() {
+  let mut screen = Screen::Splash {
+    selected: Level::ALL.len() + 4,
+    link: None,
+  };
+  let mut stats = MissionStats::default();
+
+  test_key(&mut screen, &mut stats, KeyCode::Enter);
+  assert!(matches!(screen, Screen::Feedback(_)));
+
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("feedback.title").as_ref()));
+
+  test_key(&mut screen, &mut stats, KeyCode::Esc);
+  assert!(matches!(screen, Screen::Splash { .. }));
+}
+
+#[test]
+fn feedback_typing_accepts_action_letters_and_cursor_moves() {
+  let mut form = FeedbackForm::default();
+  // Action letters do not navigate on the type selector.
+  for ch in ['h', 'j', 'k', 'l'] {
+    handle_feedback_key(&mut form, KeyCode::Char(ch));
+  }
+  assert_eq!(form.focused, 0);
+  // Tab cycles focus across the three fields and wraps around.
+  for expected in [1, 2, 0] {
+    handle_feedback_key(&mut form, KeyCode::Tab);
+    assert_eq!(form.focused, expected);
+  }
+  // Move focus from the type selector down to the message field.
+  handle_feedback_key(&mut form, KeyCode::Down);
+  assert_eq!(form.focused, 1);
+  for ch in ["h", "i", "k", "j", "l"] {
+    handle_feedback_key(&mut form, KeyCode::Char(ch.chars().next().unwrap()));
+  }
+  // Action letters k/j/h/l must type into the field, not move focus.
+  assert_eq!(form.focused, 1);
+  assert_eq!(form.message, "hikjl");
+  // Left moves the cursor, so the caret renders before the last char.
+  handle_feedback_key(&mut form, KeyCode::Left);
+  let screen = Screen::Feedback(form);
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 30)).join("\n");
+  assert!(rendered.contains("hikj_l"));
+  assert!(rendered.contains(t!("feedback.type").as_ref()));
 }
 
 #[test]

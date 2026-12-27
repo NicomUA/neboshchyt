@@ -26,6 +26,7 @@ use std::{
 };
 
 mod custom;
+mod feedback;
 mod home;
 mod mission;
 mod settings;
@@ -36,7 +37,7 @@ use self::stats::{
   draw_achievement_notification, draw_achievements, draw_reset_confirm, handle_reset_key,
   handle_stats_key, notification_cue,
 };
-use self::{custom::CustomSetup, mission::Mission, sprites::DisplayMode};
+use self::{custom::CustomSetup, feedback::FeedbackForm, mission::Mission, sprites::DisplayMode};
 #[cfg(test)]
 use self::{
   home::home_links,
@@ -69,6 +70,7 @@ enum Screen {
   Settings {
     selected: usize,
   },
+  Feedback(FeedbackForm),
 }
 
 pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
@@ -127,6 +129,9 @@ fn run_interactive(
       {
         audio.play(cue);
       }
+    }
+    if let Screen::Feedback(form) = &mut screen {
+      form.poll();
     }
     if let Screen::Loading(started) = &screen
       && started.elapsed() >= Duration::from_millis(LOAD_MS)
@@ -213,6 +218,11 @@ fn run_interactive(
             selected: 0,
             link: None,
           };
+        }
+        Screen::Feedback(form) => {
+          if let Some(next) = feedback::handle_feedback_key(form, KeyCode::Esc) {
+            screen = next;
+          }
         }
         Screen::Mission(mission) => {
           let previous = mission.state.phase();
@@ -312,6 +322,7 @@ fn draw(
     Screen::Settings { selected } => {
       settings::draw_settings(frame, area, *selected, settings, mode)
     }
+    Screen::Feedback(form) => feedback::draw_feedback(frame, area, form, mode),
   }
   if confirm_quit {
     draw_confirm(frame, area, mode);
@@ -405,6 +416,9 @@ fn handle_key(
           link: None,
         });
       }
+    }
+    Screen::Feedback(form) => {
+      next_screen = feedback::handle_feedback_key(form, code);
     }
   }
   if let Some(next) = next_screen {
