@@ -51,7 +51,7 @@ sys-locale = "0.3.1"
 [profile.release]
 opt-level = "s"
 lto = "thin"
-codegen-units = 1
+# codegen-units = 1
 strip = true
 
 # Android release keeps symbols so AGP can package native debug symbols into the
