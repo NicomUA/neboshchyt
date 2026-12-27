@@ -84,8 +84,17 @@ fn stats_and_achievements_adapt_to_the_viewport(cx: &mut gpui::TestAppContext) {
 }
 
 #[cfg(all(test, feature = "test-support"))]
+#[test]
+fn last_achievement_clears_version_badge_at_scroll_bottom() {
+  skyshield_locales::run_isolated_test!(
+    last_achievement_clears_version_badge_at_scroll_bottom_isolated
+  );
+}
+
+#[cfg(all(test, feature = "test-support"))]
 #[gpui::test]
-fn last_achievement_clears_version_badge_at_scroll_bottom(cx: &mut gpui::TestAppContext) {
+#[ignore = "run in its own process by the wrapper above"]
+fn last_achievement_clears_version_badge_at_scroll_bottom_isolated(cx: &mut gpui::TestAppContext) {
   use gpui::{TouchEvent, TouchId, TouchPhase, VisualTestContext, point, size};
 
   cx.update(gpui_kit::init);

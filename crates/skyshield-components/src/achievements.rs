@@ -154,8 +154,16 @@ mod tests {
     }
   }
 
+  #[test]
+  fn achievements_stack_and_keep_localized_text_within_each_row() {
+    skyshield_locales::run_isolated_test!(
+      achievements_stack_and_keep_localized_text_within_each_row_isolated
+    );
+  }
+
   #[gpui::test]
-  fn achievements_stack_and_keep_localized_text_within_each_row(cx: &mut TestAppContext) {
+  #[ignore = "run in its own process by the wrapper above"]
+  fn achievements_stack_and_keep_localized_text_within_each_row_isolated(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let original_locale = rust_i18n::locale();
     for locale in ["en", "uk", "fr", "es", "pl"] {

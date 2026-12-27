@@ -318,8 +318,14 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
   let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn volume_slider_wraps_only_below_its_inline_width() {
+  skyshield_locales::run_isolated_test!(volume_slider_wraps_only_below_its_inline_width_isolated);
+}
+
 #[gpui::test]
-fn volume_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppContext) {
+#[ignore = "run in its own process by the wrapper above"]
+fn volume_slider_wraps_only_below_its_inline_width_isolated(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileSkyShield, Screen};
   use gpui::{VisualTestContext, px, size};
 
@@ -355,8 +361,16 @@ fn volume_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppContext
   }
 }
 
+#[test]
+fn custom_time_slider_wraps_only_below_its_inline_width() {
+  skyshield_locales::run_isolated_test!(
+    custom_time_slider_wraps_only_below_its_inline_width_isolated
+  );
+}
+
 #[gpui::test]
-fn custom_time_slider_wraps_only_below_its_inline_width(cx: &mut gpui::TestAppContext) {
+#[ignore = "run in its own process by the wrapper above"]
+fn custom_time_slider_wraps_only_below_its_inline_width_isolated(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileSkyShield, Screen};
   use gpui::{VisualTestContext, px, size};
 

@@ -109,5 +109,26 @@ pub fn apply(override_lang: Option<Lang>) -> Lang {
   lang
 }
 
+/// The locale is process-wide, so a test that switches it must not share a process
+/// with other tests. Runs the `#[ignore]`d test `$inner` of the current module in
+/// its own test process, so the rest of the suite can stay parallel.
+#[macro_export]
+macro_rules! run_isolated_test {
+  ($inner:ident) => {{
+    let module = module_path!().split_once("::").map_or("", |(_, path)| path);
+    let name = format!("{module}::{}", stringify!($inner));
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+      .args([name.as_str(), "--exact", "--ignored"])
+      .output()
+      .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+      output.status.success() && stdout.contains("1 passed"),
+      "{name} failed:\n{stdout}\n{}",
+      String::from_utf8_lossy(&output.stderr)
+    );
+  }};
+}
+
 #[cfg(test)]
 mod tests;

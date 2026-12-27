@@ -124,8 +124,16 @@ fn home_links_stay_below_the_scrolling_menu(cx: &mut TestAppContext) {
   let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn last_achievement_clears_version_badge_at_scroll_bottom() {
+  skyshield_locales::run_isolated_test!(
+    last_achievement_clears_version_badge_at_scroll_bottom_isolated
+  );
+}
+
 #[gpui::test]
-fn last_achievement_clears_version_badge_at_scroll_bottom(cx: &mut TestAppContext) {
+#[ignore = "run in its own process by the wrapper above"]
+fn last_achievement_clears_version_badge_at_scroll_bottom_isolated(cx: &mut TestAppContext) {
   cx.update(gpui_kit::init);
   let original_locale = rust_i18n::locale();
   for locale in ["en", "uk", "fr", "es", "pl"] {
@@ -502,8 +510,14 @@ fn gameplay_renders_guess_states_and_result_modals(cx: &mut TestAppContext) {
   let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn keyboard_shortcuts_cover_menu_playing_and_modals() {
+  skyshield_locales::run_isolated_test!(keyboard_shortcuts_cover_menu_playing_and_modals_isolated);
+}
+
 #[gpui::test]
-fn keyboard_shortcuts_cover_menu_playing_and_modals(cx: &mut TestAppContext) {
+#[ignore = "run in its own process by the wrapper above"]
+fn keyboard_shortcuts_cover_menu_playing_and_modals_isolated(cx: &mut TestAppContext) {
   cx.update(gpui_kit::init);
   let (window, settings, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-keys");
   let mut visual = VisualTestContext::from_window(*window, cx);
