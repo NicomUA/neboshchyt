@@ -10,7 +10,7 @@ use gpui_kit::component::theme::ThemeMode;
 use rust_i18n::t;
 use skyshield_components::gui_theme::{
   APPEARANCE_OPTIONS, GuiPalette, THEME_OPTIONS, accent_soft, appearance_override, border_strong,
-  border_subtle, with_alpha,
+  border_subtle,
 };
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
@@ -68,6 +68,7 @@ impl PaletteTransition {
 
 pub struct MobileSkyShield {
   app: AppState,
+  feedback: Option<Entity<skyshield_components::feedback::FeedbackScreen>>,
   loading: bool,
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
@@ -181,6 +182,7 @@ impl MobileSkyShield {
     let mut this = Self {
       volume_sliders,
       app,
+      feedback: None,
       loading: false,
       splash_frame: None,
       menu_frame: None,
@@ -353,12 +355,42 @@ impl MobileSkyShield {
     }
   }
 
+  fn open_feedback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.feedback.is_some() {
+      return;
+    }
+    let palette = self.current_palette(
+      Theme::global(cx).is_dark(),
+      Instant::now(),
+      cx.reduce_motion() || self.app.settings.reduced_motion,
+    );
+    let Some(screen) = skyshield_components::feedback::FeedbackScreen::open(palette, window, cx)
+    else {
+      return;
+    };
+    cx.subscribe(
+      &screen,
+      |this, _, _: &skyshield_components::feedback::FeedbackScreenEvent, cx| {
+        this.feedback = None;
+        this.app.set_mission_overlay_active(false);
+        cx.notify();
+      },
+    )
+    .detach();
+    cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+    self.app.set_mission_overlay_active(true);
+    self.feedback = Some(screen);
+    cx.notify();
+  }
+
   #[cfg(any(target_os = "android", test))]
   fn system_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
     if gpui_kit::base::GlobalState::is_in_deferred_context(cx) {
       if let Some(focus) = window.focused(cx) {
         focus.dispatch_action(&gpui_kit::base::actions::Cancel, window, cx);
       }
+    } else if let Some(screen) = &self.feedback {
+      screen.update(cx, |screen, cx| screen.request_close(cx));
     } else if self.confirm_stats_reset {
       self.confirm_stats_reset = false;
       cx.notify();
@@ -727,9 +759,19 @@ impl Render for MobileSkyShield {
     let bottom = bottom_inset();
     let (left, right) = horizontal_insets();
     let available = safe_size(raw_viewport, (top_pad, bottom, left, right));
-    let body = match &self.app.transition {
-      Some(trans) => self.render_transition(trans, available, palette, cx),
-      None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
+    let body = if let Some(screen) = &self.feedback
+      && !screen.read(cx).capturing()
+    {
+      div()
+        .flex_1()
+        .min_h_0()
+        .child(screen.clone())
+        .into_any_element()
+    } else {
+      match &self.app.transition {
+        Some(trans) => self.render_transition(trans, available, palette, cx),
+        None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
+      }
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
@@ -762,6 +804,13 @@ impl Render for MobileSkyShield {
     let mut app = div()
       .relative()
       .size_full()
+      .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+        if event.keystroke.key == "escape"
+          && let Some(screen) = &this.feedback
+        {
+          screen.update(cx, |screen, cx| screen.request_close(cx));
+        }
+      }))
       .flex()
       .flex_col()
       .bg(rgb(palette.background))
@@ -781,7 +830,8 @@ impl Render for MobileSkyShield {
       );
 
     // Version badge and bug-report link: small and muted, clear of the bottom safe area.
-    if self.app.transition.is_none()
+    if self.feedback.is_none()
+      && self.app.transition.is_none()
       && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
     {
       app = app.child(
@@ -789,8 +839,15 @@ impl Render for MobileSkyShield {
           .absolute()
           .right(px(8.0 + right))
           .bottom(px(8.0 + bottom))
-          .child(skyshield_components::version_badge::version_badge(palette)),
+          .child(skyshield_components::version_badge::version_badge(
+            palette,
+            cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+          )),
       );
+    }
+
+    if self.feedback.is_some() {
+      return app;
     }
 
     if let Some(flight) = &self.flight

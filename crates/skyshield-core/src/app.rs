@@ -320,6 +320,7 @@ pub struct AppState {
   pub settings_return: Option<Screen>,
   mission: Option<MissionState>,
   phase_started: Instant,
+  hit_paused_at: Option<Instant>,
 
   guess_effect: Option<GuessEffect>,
   pub stats: MissionStats,
@@ -328,6 +329,7 @@ pub struct AppState {
   audio: Audio,
   audio_active: bool,
   suspended: bool,
+  mission_overlay_active: bool,
   mission_shown: bool,
   haptic: Option<fn(Haptic)>,
   tutorial_offer: Option<PendingStart>,
@@ -376,6 +378,7 @@ impl AppState {
       settings_return: None,
       mission: None,
       phase_started: Instant::now(),
+      hit_paused_at: None,
 
       guess_effect: None,
       stats,
@@ -384,6 +387,7 @@ impl AppState {
       audio: Audio::default(),
       audio_active: false,
       suspended: false,
+      mission_overlay_active: false,
       mission_shown: false,
       haptic: None,
       tutorial_offer: None,
@@ -462,11 +466,7 @@ impl AppState {
       return;
     };
     self.tutorial_step = Some(next);
-    if next.is_practical()
-      && self.mission_shown
-      && matches!(self.screen, Screen::Playing)
-      && self.transition.is_none()
-    {
+    if next.is_practical() && self.mission_shown && self.on_mission_screen() {
       self.activate_mission(now);
     }
   }
@@ -543,6 +543,7 @@ impl AppState {
     self.abandon_mission(Instant::now());
     self.guess_effect = None;
     self.mission = Some(mission);
+    self.hit_paused_at = None;
     self.mission_shown = false;
     self.begin_transition(Screen::Playing, animate);
   }
@@ -557,7 +558,7 @@ impl AppState {
     let now = Instant::now();
     match target {
       Screen::Playing => {}
-      Screen::Settings => self.update_mission(now, |mission| mission.pause(now)),
+      Screen::Settings => self.pause_mission(now),
       _ => {
         self.abandon_mission(now);
         self.tutorial_step = None;
@@ -579,8 +580,13 @@ impl AppState {
     self.screen = transition.target;
     match self.screen {
       Screen::Playing => {
-        self.phase_started = Instant::now();
-        if self.mission_shown && !self.suspended && self.tutorial_allows_play() {
+        if !self
+          .mission()
+          .is_some_and(|mission| mission.phase() == Phase::HitFeedback)
+        {
+          self.phase_started = Instant::now();
+        }
+        if self.mission_shown && self.on_mission_screen() && self.tutorial_allows_play() {
           self.activate_mission(Instant::now());
         }
       }
@@ -606,6 +612,7 @@ impl AppState {
     self.achievements.observe_mission(mission);
     if phase != mission.phase() {
       self.phase_started = now;
+      self.hit_paused_at = None;
       let cue = match (phase, mission.phase()) {
         (_, Phase::Finished(Outcome::Won)) => Some(Cue::Win),
         (_, Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired)) => Some(Cue::Fail),
@@ -656,8 +663,7 @@ impl AppState {
   }
 
   pub fn mission_needs_start(&self) -> bool {
-    matches!(self.screen, Screen::Playing)
-      && self.transition.is_none()
+    self.on_mission_screen()
       && self.tutorial_allows_play()
       && self
         .mission()
@@ -665,15 +671,32 @@ impl AppState {
   }
 
   pub fn mark_playing_frame(&mut self, now: Instant) {
-    if matches!(self.screen, Screen::Playing) && self.transition.is_none() {
+    if !self.mission_overlay_active
+      && matches!(self.screen, Screen::Playing)
+      && self.transition.is_none()
+    {
       self.mission_shown = true;
-      if !self.suspended && self.tutorial_allows_play() {
+      if self.on_mission_screen() && self.tutorial_allows_play() {
         self.activate_mission(now);
       }
     }
   }
 
+  fn pause_mission(&mut self, now: Instant) {
+    self.update_mission(now, |mission| mission.pause(now));
+    if self
+      .mission()
+      .is_some_and(|mission| mission.phase() == Phase::HitFeedback)
+    {
+      // Overlapping pause reasons share the first suspension instant.
+      self.hit_paused_at.get_or_insert(now);
+    }
+  }
+
   fn activate_mission(&mut self, now: Instant) {
+    if let Some(paused_at) = self.hit_paused_at.take() {
+      self.phase_started += now.saturating_duration_since(paused_at);
+    }
     self.update_mission(now, |mission| {
       mission.tick(now);
       mission.start(now);
@@ -681,7 +704,10 @@ impl AppState {
   }
 
   fn on_mission_screen(&self) -> bool {
-    !self.suspended && matches!(self.screen, Screen::Playing) && self.transition.is_none()
+    !self.suspended
+      && !self.mission_overlay_active
+      && matches!(self.screen, Screen::Playing)
+      && self.transition.is_none()
   }
 
   pub fn accepts_guesses(&self) -> bool {
@@ -720,8 +746,14 @@ impl AppState {
   }
 
   pub fn hit_progress(&self) -> Option<f32> {
-    (self.mission()?.phase() == Phase::HitFeedback)
-      .then(|| (self.phase_started.elapsed().as_secs_f32() / HIT_DURATION.as_secs_f32()).min(1.0))
+    (self.mission()?.phase() == Phase::HitFeedback).then(|| {
+      let now = self.hit_paused_at.unwrap_or_else(Instant::now);
+      (now
+        .saturating_duration_since(self.phase_started)
+        .as_secs_f32()
+        / HIT_DURATION.as_secs_f32())
+      .min(1.0)
+    })
   }
 
   pub fn reset_stats(&mut self) {
@@ -848,16 +880,42 @@ impl AppState {
     self.persist_settings();
   }
 
+  /// Pauses the mission while a frontend-owned screen covers it.
+  pub fn set_mission_overlay_active(&mut self, active: bool) {
+    self.set_mission_overlay_active_at(active, Instant::now());
+  }
+
+  fn set_mission_overlay_active_at(&mut self, active: bool, now: Instant) {
+    if self.mission_overlay_active == active {
+      return;
+    }
+    self.mission_overlay_active = active;
+    if active {
+      self.pause_mission(now);
+    } else if self.on_mission_screen() && self.mission_shown && self.tutorial_allows_play() {
+      if !self
+        .mission()
+        .is_some_and(|mission| mission.phase() == Phase::HitFeedback)
+      {
+        self.phase_started = now;
+      }
+      self.activate_mission(now);
+    }
+  }
+
   pub fn set_window_active(&mut self, active: bool) {
+    self.set_window_active_at(active, Instant::now());
+  }
+
+  fn set_window_active_at(&mut self, active: bool, now: Instant) {
     if self.suspended != active {
       return;
     }
     self.suspended = !active;
-    let now = Instant::now();
     if active && self.on_mission_screen() && self.mission_shown && self.tutorial_allows_play() {
       self.activate_mission(now);
     } else if !active {
-      self.update_mission(now, |mission| mission.pause(now));
+      self.pause_mission(now);
     }
   }
 

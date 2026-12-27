@@ -292,63 +292,35 @@ impl SkyShieldApp {
   ) -> AnyElement {
     let button = |id, label: String| action_button(id, label, ActionButtonStyle::compact(palette));
 
-    div()
-      .id("stats-reset-overlay")
-      .occlude()
-      .absolute()
-      .top_0()
-      .right_0()
-      .bottom_0()
-      .left_0()
-      .bg(rgba(with_alpha(palette.background, 0xCC)))
-      .flex()
-      .items_center()
-      .justify_center()
-      .px(px(16.0))
-      .child(
-        div()
-          .w_full()
-          .max_w(px(340.0))
-          .rounded(px(16.0))
-          .bg(rgb(palette.surface))
-          .border_1()
-          .border_color(rgba(border_strong(palette.accent)))
-          .p(px(16.0))
-          .flex()
-          .flex_col()
-          .gap(px(10.0))
-          .text_color(rgb(palette.foreground))
-          .child(
-            div()
-              .font_weight(FontWeight::BOLD)
-              .child(t!("stats.reset_title").to_string()),
-          )
-          .child(
-            div()
-              .flex()
-              .flex_wrap()
-              .justify_end()
-              .gap(px(8.0))
-              .child(
-                button("stats-reset-cancel", t!("common.cancel").to_string()).on_click(
-                  cx.listener(|this, _, _, cx| {
-                    this.confirm_stats_reset = false;
-                    cx.notify();
-                  }),
-                ),
-              )
-              .child(
-                button("stats-reset-confirm", t!("stats.reset_confirm").to_string())
-                  .border_color(rgb(palette.hot))
-                  .text_color(rgb(palette.hot))
-                  .on_click(cx.listener(|this, _, _, cx| {
-                    this.app.reset_stats();
-                    this.confirm_stats_reset = false;
-                    cx.notify();
-                  })),
-              ),
-          ),
-      )
-      .into_any_element()
+    skyshield_components::controls::confirmation::confirmation_modal(
+      "stats-reset-overlay",
+      palette,
+      t!("stats.reset_title").to_string(),
+      div()
+        .flex()
+        .flex_wrap()
+        .justify_end()
+        .gap(px(8.0))
+        .child(
+          button("stats-reset-cancel", t!("common.cancel").to_string()).on_click(cx.listener(
+            |this, _, _, cx| {
+              this.confirm_stats_reset = false;
+              cx.notify();
+            },
+          )),
+        )
+        .child(
+          button("stats-reset-confirm", t!("stats.reset_confirm").to_string())
+            .border_color(rgb(palette.hot))
+            .text_color(rgb(palette.hot))
+            .on_click(cx.listener(|this, _, _, cx| {
+              this.app.reset_stats();
+              this.confirm_stats_reset = false;
+              cx.notify();
+            })),
+        )
+        .into_any_element(),
+    )
+    .into_any_element()
   }
 }

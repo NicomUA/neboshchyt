@@ -5,7 +5,9 @@ use super::{
   content_out_anim, content_out_anim_for, content_out_progress, ease_in_out, key_bindings,
   key_to_easy_number, settings,
 };
-use gpui::{KeyDownEvent, Keystroke, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{
+  AppContext, KeyDownEvent, Keystroke, TestAppContext, VisualTestContext, point, px, size,
+};
 use skyshield_core::game::mission::Movement;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -36,6 +38,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
   SkyShieldApp {
     volume_sliders,
     app,
+    feedback: None,
     loading: false,
     splash_frame: None,
     menu_frame: None,
@@ -78,6 +81,113 @@ fn open(
     build(app, window, cx)
   });
   (window, settings, stats, dir)
+}
+
+#[gpui::test]
+fn feedback_badge_preserves_an_unsaved_draft_on_escape(cx: &mut TestAppContext) {
+  if skyshield_core::feedback::configured_endpoint(Some(
+    skyshield_core::feedback::FEEDBACK_ENDPOINT,
+  ))
+  .is_none()
+  {
+    return;
+  }
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (settings, stats, dir) = temp_paths("desktop-feedback-interaction");
+  let mut host = None;
+  let (_, visual) = cx.add_window_view(|window, cx| {
+    let view = cx.new(|cx| {
+      build(
+        AppState::with_paths(Screen::Menu { selected: 0 }, Some(settings), Some(stats)),
+        window,
+        cx,
+      )
+    });
+    host = Some(view.clone());
+    gpui_kit::component::Root::new(view, window, cx)
+  });
+  let host = host.unwrap();
+  visual.simulate_resize(size(px(800.0), px(900.0)));
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let badge = visual
+    .debug_bounds("home-bug-link")
+    .expect("feedback badge");
+  visual.simulate_click(badge.center(), gpui::Modifiers::default());
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  visual.simulate_keystrokes("escape");
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).feedback.is_none());
+    assert!(host.read(cx).focus_handle.is_focused(window));
+  });
+  visual.simulate_click(badge.center(), gpui::Modifiers::default());
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let message = visual
+    .debug_bounds("feedback-message")
+    .expect("feedback screen");
+  visual.simulate_click(message.center(), gpui::Modifiers::default());
+  visual.simulate_input("unsaved draft");
+  visual.simulate_keystrokes("escape");
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).feedback.is_some());
+  });
+  assert!(visual.debug_bounds("feedback-discard-confirm").is_some());
+  visual.simulate_keystrokes("escape");
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).feedback.is_some());
+  });
+  assert!(visual.debug_bounds("feedback-discard-confirm").is_none());
+  visual.simulate_keystrokes("escape");
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let discard = visual.debug_bounds("feedback-discard-confirm").unwrap();
+  visual.simulate_click(discard.center(), gpui::Modifiers::default());
+  visual.update(|_, cx| {
+    assert!(host.read(cx).feedback.is_none());
+    assert!(matches!(host.read(cx).app.screen, Screen::Menu { .. }));
+  });
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn feedback_close_restores_the_previous_screen(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let (window, _, _, dir) = open(cx, Screen::Stats, "desktop-feedback-route");
+  window
+    .update(cx, |game, window, cx| {
+      game.app.set_window_active(true);
+      game.app.start_game(Level::Medium, false);
+      game.app.mark_playing_frame(Instant::now());
+      assert!(game.app.mission().unwrap().is_running());
+      game.open_feedback(window, cx);
+      if skyshield_core::feedback::configured_endpoint(Some(
+        skyshield_core::feedback::FEEDBACK_ENDPOINT,
+      ))
+      .is_some()
+      {
+        assert!(game.feedback.is_some());
+        assert!(!game.app.mission().unwrap().is_running());
+        game.handle_key(&key_event("escape"), window, cx);
+        assert!(game.feedback.is_some());
+      } else {
+        assert!(game.feedback.is_none());
+        assert!(game.app.mission().unwrap().is_running());
+      }
+    })
+    .unwrap();
+  cx.run_until_parked();
+  window
+    .update(cx, |game, _, _| {
+      assert!(game.feedback.is_none());
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.app.mission().unwrap().is_running());
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
 }
 
 #[gpui::test]

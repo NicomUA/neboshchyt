@@ -6,8 +6,14 @@ pub const MAX_DETAIL_CHARS: usize = 200;
 pub const MAX_SCREENSHOT_BYTES: usize = 2 * 1024 * 1024;
 pub const FALLBACK_URL: &str = "https://github.com/NicomUA/neboshchyt/issues/new/choose";
 
-/// Set to the full HTTPS `/feedback` URL when building a release.
-pub const FEEDBACK_ENDPOINT: Option<&str> = option_env!("SKYSHIELD_FEEDBACK_URL");
+pub const DEFAULT_FEEDBACK_ENDPOINT: &str =
+  "https://skyshield-feedback.nicom-aae.workers.dev/feedback";
+
+/// Override the default HTTPS `/feedback` URL at build time with `SKYSHIELD_FEEDBACK_URL`.
+pub const FEEDBACK_ENDPOINT: &str = match option_env!("SKYSHIELD_FEEDBACK_URL") {
+  Some(endpoint) => endpoint,
+  None => DEFAULT_FEEDBACK_ENDPOINT,
+};
 
 pub fn configured_endpoint(endpoint: Option<&str>) -> Option<&str> {
   endpoint.map(str::trim).filter(|value| !value.is_empty())
@@ -26,7 +32,7 @@ pub enum FeedbackType {
 pub struct Feedback {
   pub kind: FeedbackType,
   pub message: String,
-  pub email: Option<String>,
+  pub contact: Option<String>,
   pub version: Option<String>,
   pub platform: Option<String>,
   pub os: Option<String>,
@@ -38,7 +44,7 @@ pub struct Feedback {
 #[derive(Debug, PartialEq, Eq)]
 pub enum FeedbackError {
   InvalidMessage,
-  InvalidEmail,
+  InvalidContact,
   InvalidDetail,
   InvalidScreenshot,
 }
@@ -49,7 +55,7 @@ struct Payload<'a> {
   kind: FeedbackType,
   message: &'a str,
   #[serde(skip_serializing_if = "Option::is_none")]
-  email: Option<&'a str>,
+  contact: Option<&'a str>,
   #[serde(skip_serializing_if = "Option::is_none")]
   version: Option<&'a str>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,24 +112,15 @@ impl Feedback {
     {
       return Err(FeedbackError::InvalidMessage);
     }
-    let email = self
-      .email
+    let contact = self
+      .contact
       .as_deref()
       .map(str::trim)
       .filter(|s| !s.is_empty());
-    if email.is_some_and(|email| {
-      email.len() > 254
-        || email
-          .chars()
-          .any(|ch| ch.is_whitespace() || ch.is_control())
-        || !email.split_once('@').is_some_and(|(local, domain)| {
-          !local.is_empty()
-            && !domain.contains('@')
-            && domain.contains('.')
-            && domain.split('.').all(|part| !part.is_empty())
-        })
-    }) {
-      return Err(FeedbackError::InvalidEmail);
+    if contact
+      .is_some_and(|value| value.chars().count() > 254 || value.chars().any(char::is_control))
+    {
+      return Err(FeedbackError::InvalidContact);
     }
     let details = [
       &self.version,
@@ -141,9 +138,12 @@ impl Feedback {
     }
     let screenshot = match &self.screenshot {
       Some(bytes)
-        if matches!(self.kind, FeedbackType::Problem)
-          && bytes.len() <= MAX_SCREENSHOT_BYTES
-          && (bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff")) =>
+        if bytes.len() <= MAX_SCREENSHOT_BYTES
+          && (matches!(self.kind, FeedbackType::Problem)
+            && (bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+              || bytes.starts_with(b"\xff\xd8\xff")
+              || bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))
+            || matches!(self.kind, FeedbackType::Idea)) =>
       {
         Some(STANDARD.encode(bytes))
       }
@@ -153,7 +153,7 @@ impl Feedback {
     let body = serde_json::to_vec(&Payload {
       kind: self.kind,
       message: &self.message,
-      email,
+      contact,
       version: self.version.as_deref(),
       platform: self.platform.as_deref(),
       os: self.os.as_deref(),
@@ -191,6 +191,19 @@ impl Feedback {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn feedback_endpoint_defaults_to_the_worker_and_can_be_overridden() {
+    assert_eq!(
+      configured_endpoint(Some(DEFAULT_FEEDBACK_ENDPOINT)),
+      Some("https://skyshield-feedback.nicom-aae.workers.dev/feedback")
+    );
+    let expected = option_env!("SKYSHIELD_FEEDBACK_URL")
+      .map(str::trim)
+      .filter(|value| !value.is_empty())
+      .unwrap_or(DEFAULT_FEEDBACK_ENDPOINT);
+    assert_eq!(configured_endpoint(Some(FEEDBACK_ENDPOINT)), Some(expected));
+  }
 
   #[test]
   fn endpoint_ignores_missing_and_whitespace_values() {
@@ -244,7 +257,7 @@ mod tests {
   }
 
   #[test]
-  fn optional_email_is_trimmed_and_invalid_addresses_are_rejected() {
+  fn optional_contact_accepts_email_and_messenger_handles() {
     let mut feedback = Feedback {
       message: "report".into(),
       ..Default::default()
@@ -252,39 +265,53 @@ mod tests {
     for (input, expected) in [
       ("  ", None),
       (" user+game@example.org ", Some("user+game@example.org")),
+      (" Telegram: @player ", Some("Telegram: @player")),
+      ("Signal: player.12", Some("Signal: player.12")),
     ] {
-      feedback.email = Some(input.into());
+      feedback.contact = Some(input.into());
       let body: serde_json::Value =
         serde_json::from_slice(feedback.prepare().unwrap().body()).unwrap();
       assert_eq!(
-        body.get("email").and_then(serde_json::Value::as_str),
+        body.get("contact").and_then(serde_json::Value::as_str),
         expected
       );
     }
-    for invalid in ["invalid", "u@@example.org", "u@.org", "u\nname@example.org"] {
-      feedback.email = Some(invalid.into());
-      assert_eq!(feedback.prepare().unwrap_err(), FeedbackError::InvalidEmail);
+    for invalid in ["Telegram: @user\nSignal: user.12", &"x".repeat(255)] {
+      feedback.contact = Some(invalid.into());
+      assert_eq!(
+        feedback.prepare().unwrap_err(),
+        FeedbackError::InvalidContact
+      );
     }
   }
 
   #[test]
-  fn screenshots_are_only_allowed_for_problems() {
+  fn image_attachments_are_allowed_for_problems_and_ideas() {
     let mut feedback = Feedback {
       message: "test".into(),
       screenshot: Some(b"\x89PNG\r\n\x1a\n".to_vec()),
       ..Default::default()
     };
     assert!(feedback.prepare().is_ok());
-    for kind in [FeedbackType::Idea, FeedbackType::Other] {
-      feedback.kind = kind;
-      assert_eq!(
-        feedback.prepare().unwrap_err(),
-        FeedbackError::InvalidScreenshot
-      );
-      feedback.screenshot = None;
-      assert!(feedback.prepare().is_ok());
-      feedback.screenshot = Some(b"\x89PNG\r\n\x1a\n".to_vec());
-    }
+    feedback.kind = FeedbackType::Idea;
+    assert!(feedback.prepare().is_ok());
+    feedback.kind = FeedbackType::Other;
+    assert_eq!(
+      feedback.prepare().unwrap_err(),
+      FeedbackError::InvalidScreenshot
+    );
+    feedback.screenshot = None;
+    assert!(feedback.prepare().is_ok());
+  }
+
+  #[test]
+  fn webp_screenshots_are_allowed_for_problems() {
+    let feedback = Feedback {
+      message: "test".into(),
+      screenshot: Some(b"RIFF\x10\x00\x00\x00WEBPVP8 ".to_vec()),
+      ..Default::default()
+    };
+    assert!(feedback.prepare().is_ok());
   }
 
   #[test]

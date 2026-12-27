@@ -66,6 +66,7 @@ impl PaletteTransition {
 
 pub struct SkyShieldApp {
   app: AppState,
+  feedback: Option<Entity<skyshield_components::feedback::FeedbackScreen>>,
   loading: bool,
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
@@ -118,6 +119,7 @@ impl SkyShieldApp {
     let this = Self {
       volume_sliders: Self::volume_sliders(&app, cx),
       app,
+      feedback: None,
       loading: true,
       splash_frame: None,
       menu_frame: None,
@@ -390,8 +392,40 @@ impl SkyShieldApp {
     self.begin_transition(target, window, cx);
   }
 
+  fn open_feedback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.feedback.is_some() {
+      return;
+    }
+    let Some(screen) =
+      skyshield_components::feedback::FeedbackScreen::open(self.palette, window, cx)
+    else {
+      return;
+    };
+    cx.subscribe_in(
+      &screen,
+      window,
+      |this, _, _: &skyshield_components::feedback::FeedbackScreenEvent, window, cx| {
+        this.feedback = None;
+        this.app.set_mission_overlay_active(false);
+        window.focus(&this.focus_handle, cx);
+        cx.notify();
+      },
+    )
+    .detach();
+    cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+    self.app.set_mission_overlay_active(true);
+    self.feedback = Some(screen);
+    cx.notify();
+  }
+
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
+    if let Some(screen) = &self.feedback {
+      if key == "escape" {
+        screen.update(cx, |screen, cx| screen.request_close(cx));
+      }
+      return;
+    }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       return;
     }
@@ -678,15 +712,25 @@ impl Render for SkyShieldApp {
     let viewport_size = window.viewport_size();
     let width = f32::from(viewport_size.width);
     let height = f32::from(viewport_size.height) - 34.0;
-    let body = match &self.app.transition {
-      Some(trans) => self.render_transition(trans, (width, height), palette, cx),
-      None => self.render_screen(
-        &self.app.screen,
-        (width, height),
-        palette,
-        ScreenFade::None,
-        cx,
-      ),
+    let body = if let Some(screen) = &self.feedback
+      && !screen.read(cx).capturing()
+    {
+      div()
+        .flex_1()
+        .min_h_0()
+        .child(screen.clone())
+        .into_any_element()
+    } else {
+      match &self.app.transition {
+        Some(trans) => self.render_transition(trans, (width, height), palette, cx),
+        None => self.render_screen(
+          &self.app.screen,
+          (width, height),
+          palette,
+          ScreenFade::None,
+          cx,
+        ),
+      }
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
@@ -734,7 +778,7 @@ impl Render for SkyShieldApp {
         cx.notify();
       }))
       .on_action(cx.listener(|this, _: &QuitGame, _, cx| {
-        if matches!(this.app.screen, Screen::Splash) {
+        if this.feedback.is_some() || matches!(this.app.screen, Screen::Splash) {
           return;
         }
         this.confirm_stats_reset = false;
@@ -752,16 +796,20 @@ impl Render for SkyShieldApp {
       .child(body);
 
     // Version badge and bug-report link: small and muted, above the screens but below the modals.
-    if self.app.transition.is_none()
+    if self.feedback.is_none()
+      && self.app.transition.is_none()
       && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
     {
-      root = root.child(
-        div()
-          .absolute()
-          .right(px(8.0))
-          .bottom(px(8.0))
-          .child(skyshield_components::version_badge::version_badge(palette)),
-      );
+      root = root.child(div().absolute().right(px(8.0)).bottom(px(8.0)).child(
+        skyshield_components::version_badge::version_badge(
+          palette,
+          cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+        ),
+      ));
+    }
+
+    if self.feedback.is_some() {
+      return root;
     }
 
     if let Some(flight) = &self.flight

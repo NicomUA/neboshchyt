@@ -459,6 +459,138 @@ fn a_hit_on_the_last_try_can_end_in_a_mission_loss() {
 }
 
 #[test]
+fn hit_feedback_preserves_progress_across_overlapping_pauses() {
+  for level in [Level::Medium, Level::Easy] {
+    for overlay_first in [true, false] {
+      for overlay_closes_first in [true, false] {
+        let mut app = app();
+        app.start_game(level, false);
+        let start = Instant::now() - Duration::from_secs(60);
+        app.mark_playing_frame(start);
+        assert_eq!(app.guess_at(round(&app).secret, start), Some(Feedback::Hit));
+        let first_pause = start + Duration::from_millis(200);
+        let second_pause = start + Duration::from_secs(2);
+        let first_resume = start + Duration::from_secs(4);
+        let last_resume = start + Duration::from_secs(6);
+        if overlay_first {
+          app.set_mission_overlay_active_at(true, first_pause);
+          app.set_window_active_at(false, second_pause);
+        } else {
+          app.set_window_active_at(false, first_pause);
+          app.set_mission_overlay_active_at(true, second_pause);
+        }
+        assert!((app.hit_progress().unwrap() - 0.4).abs() < 0.001);
+        if overlay_closes_first {
+          app.set_mission_overlay_active_at(false, first_resume);
+        } else {
+          app.set_window_active_at(true, first_resume);
+        }
+        app.advance_mission(first_resume, true);
+        assert_eq!(app.mission().unwrap().phase(), Phase::HitFeedback);
+        assert!((app.hit_progress().unwrap() - 0.4).abs() < 0.001);
+        if overlay_closes_first {
+          app.set_window_active_at(true, last_resume);
+        } else {
+          app.set_mission_overlay_active_at(false, last_resume);
+        }
+        app.set_mission_overlay_active_at(true, last_resume + Duration::from_millis(100));
+        assert!((app.hit_progress().unwrap() - 0.6).abs() < 0.001);
+        let final_resume = last_resume + Duration::from_secs(3);
+        app.set_mission_overlay_active_at(false, final_resume);
+        app.advance_mission(final_resume + Duration::from_millis(199), false);
+        assert_eq!(app.mission().unwrap().phase(), Phase::HitFeedback);
+        app.advance_mission(final_resume + Duration::from_millis(200), false);
+        assert_ne!(app.mission().unwrap().phase(), Phase::HitFeedback);
+      }
+    }
+  }
+}
+
+#[test]
+fn hit_feedback_progress_survives_settings_and_overlay() {
+  let mut app = app();
+  app.start_game(Level::Medium, false);
+  let start = Instant::now() - Duration::from_millis(200);
+  app.mark_playing_frame(start);
+  assert_eq!(app.guess_at(round(&app).secret, start), Some(Feedback::Hit));
+  app.remember_settings_return();
+  app.begin_transition(Screen::Settings, false);
+  let paused_at = app.hit_paused_at.unwrap();
+  app.phase_started = paused_at - Duration::from_millis(200);
+  let paused_progress = app.hit_progress().unwrap();
+  assert!((paused_progress - 0.4).abs() < 0.001);
+  app.set_mission_overlay_active_at(true, paused_at + Duration::from_secs(1));
+  let target = app.take_settings_return(Screen::Menu { selected: 0 });
+  app.begin_transition(target, false);
+  assert_eq!(app.hit_progress(), Some(paused_progress));
+  app.set_window_active_at(false, paused_at + Duration::from_secs(2));
+  app.set_mission_overlay_active_at(false, paused_at + Duration::from_secs(3));
+  assert_eq!(app.hit_progress(), Some(paused_progress));
+  let resumed_at = paused_at + Duration::from_secs(10);
+  app.set_window_active_at(true, resumed_at);
+  app.advance_mission(resumed_at + Duration::from_millis(299), false);
+  assert_eq!(app.mission().unwrap().phase(), Phase::HitFeedback);
+  app.advance_mission(resumed_at + Duration::from_millis(300), false);
+  assert_ne!(app.mission().unwrap().phase(), Phase::HitFeedback);
+}
+
+#[test]
+fn mission_overlay_pauses_clock_until_closed_and_window_is_active() {
+  let mut app = app();
+  let limit = Duration::from_secs(10);
+  app.start_mission(
+    MissionConfig {
+      time_limit: Some(limit),
+      ..config(2, None)
+    },
+    false,
+  );
+  let now = Instant::now();
+  app.mark_playing_frame(now - Duration::from_secs(1));
+  let id = app.mission().unwrap().id();
+  app.set_mission_overlay_active(true);
+  let elapsed = app.mission().unwrap().elapsed(now + limit * 2);
+  assert!(elapsed >= Duration::from_secs(1) && elapsed < limit);
+  assert!(!app.accepts_guesses());
+  assert!(!app.mission_needs_start());
+  app.advance_mission(now + limit * 2, true);
+  app.set_window_active(false);
+  app.set_window_active(true);
+  app.mark_playing_frame(now + limit * 2);
+  assert_eq!(app.mission().unwrap().elapsed(now + limit * 2), elapsed);
+  assert_eq!(app.outcome(), None);
+  app.set_window_active(false);
+  app.set_mission_overlay_active(false);
+  assert!(!app.mission().unwrap().is_running());
+  app.set_window_active(true);
+  assert!(app.accepts_guesses());
+  assert_eq!(app.mission().unwrap().id(), id);
+  app.advance_mission(Instant::now() + limit * 2, true);
+  assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+}
+
+#[test]
+fn closing_mission_overlay_preserves_settings_pause_and_first_frame() {
+  let mut app = app();
+  app.start_game(Level::Medium, false);
+  app.set_mission_overlay_active(true);
+  app.mark_playing_frame(Instant::now());
+  app.set_mission_overlay_active(false);
+  assert!(!app.mission().unwrap().is_running());
+  assert!(app.mission_needs_start());
+  app.mark_playing_frame(Instant::now());
+  assert!(app.mission().unwrap().is_running());
+  app.remember_settings_return();
+  app.begin_transition(Screen::Settings, false);
+  app.set_mission_overlay_active(true);
+  app.set_mission_overlay_active(false);
+  assert!(!app.mission().unwrap().is_running());
+  let target = app.take_settings_return(Screen::Menu { selected: 0 });
+  app.begin_transition(target, false);
+  assert!(app.mission().unwrap().is_running());
+}
+
+#[test]
 fn settings_suspend_the_clock_and_restore_the_same_mission() {
   let mut app = app();
   let limit = Duration::from_secs(10);

@@ -4,7 +4,7 @@ use gpui::{
   svg,
 };
 use rust_i18n::t;
-use skyshield_core::{app::VERSION_LABEL, feedback::FEEDBACK_ENDPOINT};
+use skyshield_core::app::VERSION_LABEL;
 
 // Parked beside the version text, so the bug-report action shrinks to badge scale.
 const MINI_ICON_SIZE: f32 = 16.0;
@@ -14,13 +14,9 @@ const ICON_DIM: f32 = 0.55;
 const BUG_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/bug.svg");
 
 /// Version label with the dimmed bug-report link beside it; shown bottom-right on every screen.
-pub fn version_badge(palette: GuiPalette) -> impl IntoElement {
-  version_badge_with_endpoint(palette, FEEDBACK_ENDPOINT)
-}
-
-fn version_badge_with_endpoint(
+pub fn version_badge(
   palette: GuiPalette,
-  endpoint: Option<&'static str>,
+  on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
   div()
     .flex()
@@ -47,9 +43,7 @@ fn version_badge_with_endpoint(
         .justify_center()
         .cursor_pointer()
         .aria_label(t!("menu.bug_report_label").to_string())
-        .on_click(move |_, window, cx| {
-          crate::feedback::open_with_endpoint(endpoint, palette, window, cx);
-        })
+        .on_click(on_feedback)
         .child(
           svg()
             .data(BUG_ICON)
@@ -68,11 +62,9 @@ fn version_badge_with_endpoint(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use gpui::{
-    AppContext, Context, Modifiers, Render, TestAppContext, VisualTestContext, Window, size,
-  };
+  use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext, Window, size};
 
-  struct Fixture(Option<&'static str>);
+  struct Fixture;
 
   impl Render for Fixture {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -81,37 +73,16 @@ mod tests {
         .tab_group()
         .relative()
         .size_full()
-        .child(version_badge_with_endpoint(GuiPalette::new(false), self.0))
+        .child(version_badge(GuiPalette::new(false), |_, _, cx| {
+          cx.open_url(skyshield_core::app::BUG_REPORT_URL);
+        }))
     }
   }
 
   #[gpui::test]
-  fn configured_version_badge_opens_feedback_dialog(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-      gpui_kit::init(cx);
-      cx.set_reduce_motion(true);
-    });
-    let (_, visual) = cx.add_window_view(|window, cx| {
-      let view = cx.new(|_| Fixture(Some("https://example.com/feedback")));
-      gpui_kit::component::Root::new(view, window, cx)
-    });
-    visual.simulate_resize(size(px(800.), px(900.)));
-    visual.update(|window, cx| window.draw(cx).clear(cx));
-    let bounds = visual
-      .debug_bounds("home-bug-link")
-      .expect("bug report button");
-    visual.simulate_click(bounds.center(), Modifiers::default());
-    visual.run_until_parked();
-    visual.update(|window, cx| window.draw(cx).clear(cx));
-    visual.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(visual.debug_bounds("feedback-send").is_some());
-    assert_eq!(visual.opened_url(), None);
-  }
-
-  #[gpui::test]
-  fn unconfigured_version_badge_opens_the_bug_report_form(cx: &mut TestAppContext) {
+  fn version_badge_invokes_feedback_callback(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    let window = cx.open_window(size(px(430.0), px(880.0)), |_, _| Fixture(None));
+    let window = cx.open_window(size(px(430.0), px(880.0)), |_, _| Fixture);
     let mut visual = VisualTestContext::from_window(*window, cx);
     visual.update(|window, cx| {
       let _ = window.draw(cx);

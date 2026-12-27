@@ -286,7 +286,10 @@ impl MobileSkyShield {
               } else {
                 398.0
               }))
-              .child(skyshield_components::corner_links::home_links(palette)),
+              .child(skyshield_components::corner_links::home_links(
+                palette,
+                cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+              )),
           ),
       );
     let fade_duration = self.content_fade_duration();

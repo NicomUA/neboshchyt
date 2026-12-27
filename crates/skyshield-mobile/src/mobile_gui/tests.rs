@@ -29,6 +29,116 @@ fn safe_size_accounts_for_all_insets_and_clamps_to_zero() {
 }
 
 #[gpui::test]
+fn feedback_badge_keeps_unsaved_draft_until_discarded(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, Screen};
+  use gpui::{AppContext, Modifiers, px, size};
+
+  if skyshield_core::feedback::configured_endpoint(Some(
+    skyshield_core::feedback::FEEDBACK_ENDPOINT,
+  ))
+  .is_none()
+  {
+    return;
+  }
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (settings, stats, dir) = temp_paths("mobile-feedback-interaction");
+  let mut host = None;
+  let (_, visual) = cx.add_window_view(|window, cx| {
+    let mut app = test_state(settings, stats);
+    app.screen = Screen::Stats;
+    let view = cx.new(|cx| MobileSkyShield::with_app(app, window, cx));
+    host = Some(view.clone());
+    gpui_kit::component::Root::new(view, window, cx)
+  });
+  let host = host.unwrap();
+  visual.simulate_resize(size(px(430.0), px(900.0)));
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let badge = visual
+    .debug_bounds("home-bug-link")
+    .expect("feedback badge");
+  visual.simulate_click(badge.center(), Modifiers::default());
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let message = visual
+    .debug_bounds("feedback-message")
+    .expect("feedback screen");
+  visual.simulate_click(message.center(), Modifiers::default());
+  visual.simulate_input("unsaved draft");
+  visual.update(|window, cx| {
+    host.update(cx, |game, cx| assert!(game.system_back(window, cx)));
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).feedback.is_some());
+  });
+  assert!(visual.debug_bounds("feedback-discard-confirm").is_some());
+  visual.update(|window, cx| {
+    host.update(cx, |game, cx| assert!(game.system_back(window, cx)));
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).feedback.is_some());
+  });
+  assert!(visual.debug_bounds("feedback-discard-confirm").is_none());
+  visual.update(|window, cx| {
+    host.update(cx, |game, cx| assert!(game.system_back(window, cx)));
+    window.draw(cx).clear(cx);
+  });
+  let discard = visual
+    .debug_bounds("feedback-discard-confirm")
+    .expect("discard confirmation");
+  visual.simulate_click(discard.center(), Modifiers::default());
+  visual.update(|_, cx| {
+    assert!(host.read(cx).feedback.is_none());
+    assert!(matches!(host.read(cx).app.screen, Screen::Stats));
+  });
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn feedback_system_back_restores_the_previous_screen(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, Screen};
+  use gpui::{px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("mobile-feedback-route");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let mut app = test_state(settings, stats);
+    app.screen = Screen::Stats;
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  window
+    .update(cx, |game, window, cx| {
+      game.app.set_window_active(true);
+      game.app.start_game(super::Level::Medium, false);
+      game.app.mark_playing_frame(std::time::Instant::now());
+      assert!(game.app.mission().unwrap().is_running());
+      game.open_feedback(window, cx);
+      if skyshield_core::feedback::configured_endpoint(Some(
+        skyshield_core::feedback::FEEDBACK_ENDPOINT,
+      ))
+      .is_some()
+      {
+        assert!(game.feedback.is_some());
+        assert!(!game.app.mission().unwrap().is_running());
+        assert!(game.system_back(window, cx));
+        assert!(game.feedback.is_some());
+      } else {
+        assert!(game.feedback.is_none());
+        assert!(game.app.mission().unwrap().is_running());
+      }
+    })
+    .unwrap();
+  cx.run_until_parked();
+  window
+    .update(cx, |game, _, _| {
+      assert!(game.feedback.is_none());
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.app.mission().unwrap().is_running());
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn starting_a_game_resets_gameplay_scroll(cx: &mut gpui::TestAppContext) {
   use gpui::{point, px, size};
 

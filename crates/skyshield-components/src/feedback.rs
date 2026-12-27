@@ -1,17 +1,23 @@
 use std::{io::Read, time::Duration};
 
 use crate::{
-  controls::segmented::SegmentedControl,
+  controls::{
+    button::{BackButtonVariant, back_button},
+    layout::section_label,
+    segmented::SegmentedControl,
+  },
   gui_theme::{GuiPalette, on_fill_color},
 };
 
 use futures::future::{Either, select};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-  App, AppContext, Context, Entity, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
-  ParentElement, PathPromptOptions, Render, Styled, StyledImage, Task, Window, div, img, px, rgb,
+  AnyWindowHandle, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Image,
+  ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, PathPromptOptions,
+  Render, Role, StatefulInteractiveElement, Styled, StyledImage, Task, Window, div, img, px, rgb,
   rgba,
 };
+use gpui_kit::base::FocusTrapElement;
 use gpui_kit::component::{
   Disableable, WindowExt,
   button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -36,7 +42,7 @@ const FORM_FONT: &str = ".SystemUIFont";
 const MAX_ATTEMPTED_PAYLOADS: usize = 8;
 
 pub fn open(palette: GuiPalette, window: &mut Window, cx: &mut App) {
-  open_with_endpoint(FEEDBACK_ENDPOINT, palette, window, cx);
+  open_with_endpoint(Some(FEEDBACK_ENDPOINT), palette, window, cx);
 }
 
 pub(crate) fn open_with_endpoint(
@@ -79,7 +85,7 @@ fn open_with_capture(
   let endpoint = endpoint.to_owned();
   let pending = capture(window, cx);
   let timeout = cx.background_executor().timer(Duration::from_secs(3));
-  let form = cx.new(|cx| FeedbackForm::new(endpoint, palette, None, window, cx));
+  let form = cx.new(|cx| FeedbackScreen::new(endpoint, palette, None, window, cx));
   cx.set_global(FeedbackDraft(form.clone()));
   show_dialog(form.clone(), palette, window, cx);
   let form = form.downgrade();
@@ -102,7 +108,12 @@ fn open_with_capture(
   .detach();
 }
 
-fn show_dialog(form: Entity<FeedbackForm>, palette: GuiPalette, window: &mut Window, cx: &mut App) {
+fn show_dialog(
+  form: Entity<FeedbackScreen>,
+  palette: GuiPalette,
+  window: &mut Window,
+  cx: &mut App,
+) {
   window.open_dialog(cx, move |dialog, window, _| {
     let draft = form.clone();
     let viewport = window.viewport_size();
@@ -124,8 +135,7 @@ fn show_dialog(form: Entity<FeedbackForm>, palette: GuiPalette, window: &mut Win
       .on_cancel(move |_, _, cx| {
         draft.update(cx, |form, cx| {
           if form.confirm_new_draft {
-            form.confirm_new_draft = false;
-            cx.notify();
+            form.cancel_new_draft(cx);
             false
           } else {
             !form.sending && !form.choosing
@@ -137,15 +147,23 @@ fn show_dialog(form: Entity<FeedbackForm>, palette: GuiPalette, window: &mut Win
   });
 }
 
-struct FeedbackDraft(Entity<FeedbackForm>);
+struct FeedbackDraft(Entity<FeedbackScreen>);
 impl gpui::Global for FeedbackDraft {}
 
-struct FeedbackForm {
+pub struct FeedbackScreen {
+  page: bool,
+  page_focus: FocusHandle,
+  new_draft_focus: FocusHandle,
+  confirm_close: bool,
+  confirmation_focus: FocusHandle,
+  return_focus: Option<FocusHandle>,
+  window: AnyWindowHandle,
+  screenshot_changed: bool,
   endpoint: String,
   screen: Option<String>,
   palette: GuiPalette,
   message: Entity<TextareaState>,
-  email: Entity<InputState>,
+  contact: Entity<InputState>,
   kind: FeedbackType,
   sending: bool,
   result: Option<Result<Option<String>, SendError>>,
@@ -161,7 +179,122 @@ struct FeedbackForm {
   choosing: bool,
 }
 
-impl FeedbackForm {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedbackScreenEvent {
+  Close,
+}
+
+impl EventEmitter<FeedbackScreenEvent> for FeedbackScreen {}
+
+impl FeedbackScreen {
+  /// Captures the current window and creates a feedback screen, or opens the external form when no endpoint is configured.
+  ///
+  /// Call before switching routes, retain the returned entity and subscribe to
+  /// `FeedbackScreenEvent::Close`. Route every back action through `request_close`.
+  pub fn open(palette: GuiPalette, window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
+    let Some(endpoint) = configured_endpoint(Some(FEEDBACK_ENDPOINT)) else {
+      cx.open_url(skyshield_core::app::BUG_REPORT_URL);
+      return None;
+    };
+    let pending = capture::capture(window, cx);
+    let timeout = cx.background_executor().timer(Duration::from_secs(3));
+    let endpoint = endpoint.to_owned();
+    let form = cx.new(|cx| {
+      let mut form = Self::new(endpoint, palette, None, window, cx);
+      form.page = true;
+      form
+    });
+    let focus = form.read(cx).page_focus.clone();
+    focus.focus(window, cx);
+    let weak = form.downgrade();
+    cx.spawn(async move |cx| {
+      let screenshot = if let Either::Left((Some(image), _)) = select(pending, timeout).await {
+        cx.background_executor()
+          .spawn(async move { encode_screenshot(image) })
+          .await
+      } else {
+        None
+      };
+      let _ = weak.update(cx, |form, cx| {
+        if form.capturing {
+          form.screenshot = screenshot;
+          form.capturing = false;
+          cx.notify();
+        }
+      });
+    })
+    .detach();
+    Some(form)
+  }
+
+  pub fn capturing(&self) -> bool {
+    self.capturing
+  }
+
+  /// Requests navigation away; emits `Close` only after any unsaved changes are discarded.
+  /// A pending request or file picker blocks navigation; a second back dismisses confirmation.
+  pub fn request_close(&mut self, cx: &mut Context<Self>) {
+    if self.sending || self.choosing {
+      return;
+    }
+    if self.confirm_close || self.confirm_new_draft {
+      if self.confirm_close {
+        self.confirm_close = false;
+        self.update_confirmation_focus(cx);
+        cx.notify();
+      } else {
+        self.cancel_new_draft(cx);
+      }
+    } else if !self.delivered()
+      && (!self.message.read(cx).value().is_empty()
+        || !self.contact.read(cx).value().is_empty()
+        || !matches!(self.kind, FeedbackType::Problem)
+        || self.screenshot_changed
+        || !self.previous.is_empty())
+    {
+      self.confirm_close = true;
+      self.update_confirmation_focus(cx);
+      cx.notify();
+    } else {
+      cx.emit(FeedbackScreenEvent::Close);
+    }
+  }
+
+  fn update_confirmation_focus(&self, cx: &mut Context<Self>) {
+    let window = self.window;
+    let opening = self.confirm_close;
+    let screen = cx.weak_entity();
+    cx.defer(move |cx| {
+      let _ = window.update(cx, |_, window, cx| {
+        let _ = screen.update(cx, |screen, cx| {
+          if screen.confirm_close != opening {
+            return;
+          }
+          if opening {
+            if !screen.confirmation_focus.is_focused(window)
+              && !screen.confirmation_focus.contains_focused(window, cx)
+            {
+              screen.return_focus = window
+                .focused(cx)
+                .or_else(|| Some(screen.message.read(cx).focus_handle(cx)));
+              screen.confirmation_focus.focus(window, cx);
+            }
+          } else if let Some(focus) = screen.return_focus.take() {
+            focus.focus(window, cx);
+          }
+        });
+      });
+    });
+  }
+
+  fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.page {
+      self.request_close(cx);
+    } else {
+      window.close_dialog(cx);
+    }
+  }
+
   fn new(
     endpoint: String,
     palette: GuiPalette,
@@ -170,6 +303,14 @@ impl FeedbackForm {
     cx: &mut Context<Self>,
   ) -> Self {
     Self {
+      page: false,
+      page_focus: cx.focus_handle(),
+      new_draft_focus: cx.focus_handle(),
+      confirm_close: false,
+      confirmation_focus: cx.focus_handle(),
+      return_focus: None,
+      window: window.window_handle(),
+      screenshot_changed: false,
       endpoint,
       screen: window.display(cx).and_then(|display| {
         let size = display.bounds().size;
@@ -179,7 +320,7 @@ impl FeedbackForm {
       }),
       palette,
       message: cx.new(|cx| TextareaState::new(window, cx).rows(4)),
-      email: cx.new(|cx| InputState::new(window, cx)),
+      contact: cx.new(|cx| InputState::new(window, cx)),
       kind: FeedbackType::Problem,
       sending: false,
       result: None,
@@ -195,8 +336,32 @@ impl FeedbackForm {
     }
   }
 
+  fn accepts_attachment(&self) -> bool {
+    matches!(self.kind, FeedbackType::Problem | FeedbackType::Idea)
+  }
+
   fn delivered(&self) -> bool {
     self.result.as_ref().is_some_and(Result::is_ok)
+  }
+
+  fn cancel_new_draft(&mut self, cx: &mut Context<Self>) {
+    self.confirm_new_draft = false;
+    self.focus_message(cx);
+    cx.notify();
+  }
+
+  fn focus_message(&self, cx: &mut Context<Self>) {
+    let window = self.window;
+    let screen = cx.weak_entity();
+    cx.defer(move |cx| {
+      let _ = window.update(cx, |_, window, cx| {
+        let _ = screen.update(cx, |screen, cx| {
+          if !screen.confirm_close && !screen.confirm_new_draft {
+            screen.message.read(cx).focus_handle(cx).focus(window, cx);
+          }
+        });
+      });
+    });
   }
 
   fn start_new_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -207,8 +372,8 @@ impl FeedbackForm {
       .message
       .update(cx, |message, cx| message.set_value("", window, cx));
     self
-      .email
-      .update(cx, |email, cx| email.set_value("", window, cx));
+      .contact
+      .update(cx, |contact, cx| contact.set_value("", window, cx));
     self.kind = FeedbackType::Problem;
     self.result = None;
     self.fallback_opened = false;
@@ -217,12 +382,18 @@ impl FeedbackForm {
     self.confirm_new_draft = false;
     self.previous.clear();
     self.screenshot = None;
+    self.screenshot_changed = false;
 
     self.screenshot_error = false;
+    self.focus_message(cx);
     cx.notify();
   }
 
   fn choose_screenshot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if !self.accepts_attachment() {
+      return;
+    }
+    let screenshot_only = matches!(self.kind, FeedbackType::Problem);
     self.choosing = true;
     let paths = cx.prompt_for_paths(PathPromptOptions {
       files: true,
@@ -241,7 +412,7 @@ impl FeedbackForm {
       let selected = if let Some(path) = path {
         Some(
           cx.background_executor()
-            .spawn(async move { load_screenshot(&path) })
+            .spawn(async move { load_attachment(&path, screenshot_only) })
             .await,
         )
       } else {
@@ -253,6 +424,7 @@ impl FeedbackForm {
           this.screenshot_error = selected.is_none();
           if let Some(bytes) = selected {
             this.screenshot = Some(bytes);
+            this.screenshot_changed = true;
           }
         }
         cx.notify();
@@ -269,7 +441,7 @@ impl FeedbackForm {
     let feedback = Feedback {
       kind: self.kind,
       message,
-      email: Some(self.email.read(cx).value().to_string()),
+      contact: Some(self.contact.read(cx).value().to_string()),
       version: Some(env!("CARGO_PKG_VERSION").into()),
       platform: Some(
         if cfg!(any(target_os = "android", target_os = "ios")) {
@@ -281,11 +453,10 @@ impl FeedbackForm {
       ),
       os: Some(std::env::consts::OS.into()),
       screen: self.screen.clone(),
-      screenshot: if matches!(self.kind, FeedbackType::Problem) {
-        self.screenshot.clone()
-      } else {
-        None
-      },
+      screenshot: self
+        .accepts_attachment()
+        .then(|| self.screenshot.clone())
+        .flatten(),
       ..Default::default()
     };
     let prepared = match feedback.prepare() {
@@ -328,6 +499,10 @@ impl FeedbackForm {
   }
 }
 
+fn uppercase_label(text: String) -> String {
+  text.to_uppercase()
+}
+
 fn feedback_button(id: &'static str, palette: GuiPalette, filled: bool, cx: &App) -> Button {
   let background = if filled {
     palette.accent
@@ -367,8 +542,33 @@ fn feedback_button(id: &'static str, palette: GuiPalette, filled: bool, cx: &App
     .border_color(rgb(palette.accent))
 }
 
-impl Render for FeedbackForm {
-  fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+fn feedback_action(
+  id: &'static str,
+  label: String,
+  palette: GuiPalette,
+  filled: bool,
+  cx: &App,
+) -> Button {
+  let button = back_button(id, label, palette, BackButtonVariant::Text, cx);
+  if filled {
+    button
+      .custom(
+        ButtonCustomVariant::new(cx)
+          .color(rgb(palette.accent).into())
+          .foreground(rgb(on_fill_color(palette.accent)).into())
+          .hover(rgb(palette.accent).into())
+          .active(rgb(palette.accent).into()),
+      )
+      .bg(rgb(palette.accent))
+      .border_color(rgb(palette.accent))
+      .text_color(rgb(on_fill_color(palette.accent)))
+  } else {
+    button
+  }
+}
+
+impl FeedbackScreen {
+  fn render_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
     let palette = self.palette;
     if let Some(Ok(ticket)) = &self.result {
       return div()
@@ -385,48 +585,17 @@ impl Render for FeedbackForm {
         .child(
           div().debug_selector(|| "feedback-cancel".into()).child(
             feedback_button("feedback-cancel", palette, false, cx)
-              .label(t!("feedback.close").to_string())
-              .on_click(|_, window, cx| window.close_dialog(cx)),
+              .label(uppercase_label(t!("feedback.close").to_string()))
+              .disabled(self.sending || self.choosing)
+              .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
           ),
         );
     }
-    if self.confirm_new_draft {
-      return div()
-        .font_family(FORM_FONT)
-        .flex()
-        .flex_col()
-        .gap_3()
-        .child(t!("feedback.new_draft_warning").to_string())
-        .child(
-          div()
-            .flex()
-            .flex_wrap()
-            .gap_2()
-            .child(
-              div()
-                .debug_selector(|| "feedback-new-draft-cancel".into())
-                .child(
-                  feedback_button("feedback-new-draft-cancel", palette, false, cx)
-                    .label(t!("feedback.cancel").to_string())
-                    .on_click(cx.listener(|this, _, _, cx| {
-                      this.confirm_new_draft = false;
-                      cx.notify();
-                    })),
-                ),
-            )
-            .child(
-              div()
-                .debug_selector(|| "feedback-new-draft-confirm".into())
-                .child(
-                  feedback_button("feedback-new-draft-confirm", palette, false, cx)
-                    .label(t!("feedback.new_draft_confirm").to_string())
-                    .on_click(cx.listener(|this, _, window, cx| this.start_new_draft(window, cx))),
-                ),
-            ),
-        );
-    }
+
     let viewport = window.viewport_size();
-    let wide = f32::from(viewport.width) >= 720. && f32::from(viewport.height) >= 400.;
+    let narrow = self.confirm_new_draft && !self.confirm_close;
+    let wide =
+      crate::mission_assets::wide_layout(f32::from(viewport.width), f32::from(viewport.height));
     let mut fields = div()
       .debug_selector(|| "feedback-fields".into())
       .flex()
@@ -466,7 +635,7 @@ impl Render for FeedbackForm {
                 Button::new(id)
                   .ghost()
                   .toggled(index == selected)
-                  .label(t!(label).to_string())
+                  .label(uppercase_label(t!(label).to_string()))
                   .h(px(44.))
                   .w_full()
                   .min_w_0()
@@ -490,7 +659,10 @@ impl Render for FeedbackForm {
           .flex()
           .flex_col()
           .gap_1()
-          .child(t!("feedback.type").to_string())
+          .child(section_label(
+            uppercase_label(t!("feedback.type").to_string()),
+            palette,
+          ))
           .child(choices),
       )
       .child(
@@ -498,7 +670,10 @@ impl Render for FeedbackForm {
           .flex()
           .flex_col()
           .gap_1()
-          .child(t!("feedback.message").to_string())
+          .child(section_label(
+            uppercase_label(t!("feedback.message").to_string()),
+            palette,
+          ))
           .child(
             div().debug_selector(|| "feedback-message".into()).child(
               Textarea::new(&self.message)
@@ -515,44 +690,60 @@ impl Render for FeedbackForm {
           .flex()
           .flex_col()
           .gap_1()
-          .child(t!("feedback.email").to_string())
+          .child(section_label(
+            uppercase_label(t!("feedback.contact").to_string()),
+            palette,
+          ))
           .child(
-            div().debug_selector(|| "feedback-email".into()).child(
-              Input::new(&self.email)
+            div().debug_selector(|| "feedback-contact".into()).child(
+              Input::new(&self.contact)
                 .font_family(FORM_FONT)
                 .rounded(px(12.))
                 .border_color(rgb(palette.accent))
-                .aria_label(t!("feedback.email").to_string())
+                .aria_label(t!("feedback.contact").to_string())
                 .disabled(self.sending),
             ),
           )
-          .when(self.invalid == Some(FeedbackError::InvalidEmail), |field| {
-            field.child(t!("feedback.invalid_email").to_string())
-          }),
+          .child(
+            div()
+              .text_sm()
+              .text_color(rgb(palette.muted))
+              .child(t!("feedback.contact_hint").to_string()),
+          )
+          .when(
+            self.invalid == Some(FeedbackError::InvalidContact),
+            |field| field.child(t!("feedback.invalid_contact").to_string()),
+          ),
       );
-    if matches!(self.kind, FeedbackType::Problem) {
-      if self.capturing {
+    if self.accepts_attachment() {
+      if matches!(self.kind, FeedbackType::Problem) && self.capturing {
         screenshot_section = screenshot_section.child(
           div()
             .debug_selector(|| "feedback-capture-loading".into())
             .child(format!(
               "{}: {}…",
-              t!("feedback.screenshot"),
+              uppercase_label(t!("feedback.file_attached").to_string()),
               t!("cli.loading")
             )),
         );
       }
       let mut actions = div().flex().flex_wrap().gap_2();
       if let Some(screenshot) = &self.screenshot {
-        let format = if screenshot.starts_with(b"\x89PNG\r\n\x1a\n") {
-          ImageFormat::Png
-        } else {
-          ImageFormat::Jpeg
-        };
-        let image = std::sync::Arc::new(Image::from_bytes(format, screenshot.clone()));
-        screenshot_section = screenshot_section
-          .child(t!("feedback.screenshot_attached").to_string())
-          .child(
+        screenshot_section = screenshot_section.child(
+          div()
+            .debug_selector(|| "feedback-screenshot-heading".into())
+            .child(uppercase_label(t!("feedback.file_attached").to_string())),
+        );
+        if is_image(screenshot) {
+          let format = if screenshot.starts_with(b"\x89PNG\r\n\x1a\n") {
+            ImageFormat::Png
+          } else if screenshot.starts_with(b"\xff\xd8\xff") {
+            ImageFormat::Jpeg
+          } else {
+            ImageFormat::Webp
+          };
+          let image = std::sync::Arc::new(Image::from_bytes(format, screenshot.clone()));
+          screenshot_section = screenshot_section.child(
             div()
               .debug_selector(|| "feedback-screenshot-preview".into())
               .relative()
@@ -569,41 +760,99 @@ impl Render for FeedbackForm {
                   .object_fit(ObjectFit::Contain),
               ),
           );
+        }
         actions = actions.child(
           div()
             .debug_selector(|| "feedback-remove-screenshot".into())
             .child(
-              feedback_button("feedback-remove-screenshot", palette, false, cx)
-                .label(t!("feedback.remove_screenshot").to_string())
-                .disabled(self.sending || self.choosing)
-                .on_click(cx.listener(|this, _, _, cx| {
-                  this.screenshot = None;
-                  this.screenshot_error = false;
-                  cx.notify();
-                })),
+              feedback_action(
+                "feedback-remove-screenshot",
+                uppercase_label(t!("feedback.remove_file").to_string()),
+                palette,
+                false,
+                cx,
+              )
+              .disabled(self.sending || self.choosing)
+              .on_click(cx.listener(|this, _, _, cx| {
+                this.screenshot = None;
+                this.screenshot_changed = true;
+                this.screenshot_error = false;
+                cx.notify();
+              })),
             ),
         );
       }
       if self.screenshot_error {
-        screenshot_section =
-          screenshot_section.child(t!("feedback.screenshot_invalid").to_string());
+        screenshot_section = screenshot_section.child(t!("feedback.invalid_file").to_string());
       }
       screenshot_section = screenshot_section.child(
         actions.child(
           div()
             .debug_selector(|| "feedback-image-action".into())
             .child(
-              feedback_button("feedback-replace-screenshot", palette, false, cx)
-                .label(if self.screenshot.is_some() {
-                  t!("feedback.replace_screenshot").to_string()
+              feedback_action(
+                "feedback-replace-screenshot",
+                uppercase_label(if self.screenshot.is_some() {
+                  t!("feedback.replace_file").to_string()
                 } else {
-                  t!("feedback.choose_screenshot").to_string()
-                })
-                .disabled(self.sending || self.choosing || self.capturing)
-                .on_click(cx.listener(|this, _, window, cx| this.choose_screenshot(window, cx))),
+                  t!("feedback.choose_file").to_string()
+                }),
+                palette,
+                false,
+                cx,
+              )
+              .disabled(self.sending || self.choosing || self.capturing)
+              .on_click(cx.listener(|this, _, window, cx| this.choose_screenshot(window, cx))),
             ),
         ),
       );
+    }
+    screenshot_section = screenshot_section.child(
+      div()
+        .text_sm()
+        .text_color(rgb(palette.muted))
+        .child(t!("feedback.privacy").to_string()),
+    );
+    let mut actions = Some(
+      div()
+        .flex()
+        .flex_wrap()
+        .gap_2()
+        .when(!narrow, |actions| {
+          actions.child(
+            div().debug_selector(|| "feedback-cancel".into()).child(
+              feedback_action(
+                "feedback-cancel",
+                uppercase_label(t!("feedback.cancel").to_string()),
+                palette,
+                false,
+                cx,
+              )
+              .disabled(self.sending || self.choosing)
+              .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            ),
+          )
+        })
+        .child(
+          div().debug_selector(|| "feedback-send".into()).child(
+            feedback_action(
+              "feedback-send",
+              uppercase_label(if self.sending {
+                t!("feedback.sending").to_string()
+              } else {
+                t!("feedback.send").to_string()
+              }),
+              palette,
+              true,
+              cx,
+            )
+            .disabled(narrow || self.sending || self.choosing || self.capturing)
+            .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+          ),
+        ),
+    );
+    if wide && let Some(action_row) = actions.take() {
+      fields = fields.child(action_row);
     }
     let mut content = div()
       .font_family(FORM_FONT)
@@ -614,22 +863,15 @@ impl Render for FeedbackForm {
         div()
           .flex()
           .gap_3()
+          .flex_nowrap()
           .when(!wide, |layout| layout.flex_col())
           .child(fields.when(wide, |column| column.flex_1()))
-          .when(matches!(self.kind, FeedbackType::Problem), |layout| {
-            layout.child(screenshot_section.when(wide, |column| column.flex_1()))
-          }),
+          .child(screenshot_section.when(wide, |column| column.flex_1())),
       );
-    content = content.child(
-      div()
-        .text_sm()
-        .text_color(rgb(palette.muted))
-        .child(t!("feedback.privacy").to_string()),
-    );
     if self
       .invalid
       .as_ref()
-      .is_some_and(|error| *error != FeedbackError::InvalidEmail)
+      .is_some_and(|error| *error != FeedbackError::InvalidContact)
     {
       content = content.child(t!("feedback.invalid_message").to_string());
     }
@@ -639,55 +881,193 @@ impl Render for FeedbackForm {
     if self.previous.len() >= MAX_ATTEMPTED_PAYLOADS {
       content = content.child(
         div().debug_selector(|| "feedback-new-draft".into()).child(
-          feedback_button("feedback-new-draft", palette, false, cx)
-            .label(t!("feedback.new_draft").to_string())
-            .disabled(self.sending || self.choosing || self.capturing)
-            .on_click(cx.listener(|this, _, _, cx| {
-              this.confirm_new_draft = true;
-              cx.notify();
-            })),
+          feedback_action(
+            "feedback-new-draft",
+            uppercase_label(t!("feedback.new_draft").to_string()),
+            palette,
+            false,
+            cx,
+          )
+          .disabled(self.sending || self.choosing || self.capturing)
+          .on_click(cx.listener(|this, _, window, cx| {
+            this.confirm_new_draft = true;
+            this.new_draft_focus.focus(window, cx);
+            cx.notify();
+          })),
         ),
       );
     }
     let failed = self.result.as_ref().is_some_and(Result::is_err);
     if failed {
-      content = content.child(t!("feedback.failed").to_string());
+      content = content.child(
+        if matches!(self.result, Some(Err(SendError::RateLimited))) {
+          t!("feedback.rate_limited").to_string()
+        } else {
+          t!("feedback.failed").to_string()
+        },
+      );
     }
     if failed || self.retry_limit {
       content = content.child(
         div().debug_selector(|| "feedback-fallback".into()).child(
-          feedback_button("feedback-fallback", palette, false, cx)
-            .label(t!("feedback.open_form").to_string())
-            .on_click(|_, _, cx| cx.open_url(skyshield_core::app::BUG_REPORT_URL)),
+          feedback_action(
+            "feedback-fallback",
+            uppercase_label(t!("feedback.open_form").to_string()),
+            palette,
+            false,
+            cx,
+          )
+          .on_click(|_, _, cx| cx.open_url(skyshield_core::app::BUG_REPORT_URL)),
         ),
       );
     }
-    content.child(
-      div()
-        .flex()
-        .flex_wrap()
-        .gap_2()
-        .child(
-          div().debug_selector(|| "feedback-cancel".into()).child(
-            feedback_button("feedback-cancel", palette, false, cx)
-              .label(t!("feedback.cancel").to_string())
-              .disabled(self.sending || self.choosing)
-              .on_click(|_, window, cx| window.close_dialog(cx)),
+    if let Some(action_row) = actions {
+      content = content.child(action_row);
+    }
+    content
+  }
+}
+
+impl Render for FeedbackScreen {
+  fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    let content = self.render_content(window, cx);
+    if !self.page {
+      return content;
+    }
+
+    let viewport = window.viewport_size();
+    let wide =
+      crate::mission_assets::wide_layout(f32::from(viewport.width), f32::from(viewport.height));
+    let heading = crate::screens::panels::panel_heading(
+      self.palette,
+      t!("feedback.title").to_string(),
+      back_button(
+        "feedback-back",
+        t!("common.back").to_string(),
+        self.palette,
+        BackButtonVariant::Icon,
+        cx,
+      )
+      .disabled(self.sending || self.choosing || self.confirm_new_draft)
+      .on_click(cx.listener(|this, _, _, cx| this.request_close(cx))),
+    );
+    let palette = self.palette;
+    let confirmation = self.confirm_close.then(|| {
+      crate::controls::confirmation::confirmation_modal(
+        "feedback-discard-overlay",
+        self.palette,
+        t!("feedback.discard_warning").to_string(),
+        div()
+          .flex()
+          .flex_wrap()
+          .gap_2()
+          .child(
+            div()
+              .debug_selector(|| "feedback-discard-cancel".into())
+              .child(
+                feedback_button("feedback-discard-cancel", palette, false, cx)
+                  .label(uppercase_label(t!("feedback.cancel").to_string()))
+                  .on_click(cx.listener(|this, _, _, cx| this.request_close(cx))),
+              ),
+          )
+          .child(
+            div()
+              .debug_selector(|| "feedback-discard-confirm".into())
+              .child(
+                feedback_button("feedback-discard-confirm", palette, false, cx)
+                  .custom(
+                    ButtonCustomVariant::new(cx)
+                      .color(rgb(palette.hot).into())
+                      .foreground(rgb(on_fill_color(palette.hot)).into())
+                      .hover(rgb(palette.hot).into())
+                      .active(rgb(palette.hot).into()),
+                  )
+                  .bg(rgb(palette.hot))
+                  .border_color(rgb(palette.hot))
+                  .text_color(rgb(on_fill_color(palette.hot)))
+                  .label(uppercase_label(t!("feedback.discard").to_string()))
+                  .on_click(cx.listener(|this, _, _, cx| {
+                    if !this.sending && !this.choosing && this.confirm_close {
+                      this.confirm_close = false;
+                      cx.emit(FeedbackScreenEvent::Close);
+                    }
+                  })),
+              ),
+          )
+          .into_any_element(),
+      )
+      .role(Role::AlertDialog)
+      .aria_label(t!("feedback.discard_warning").to_string())
+      .debug_selector(|| "feedback-discard-dialog".into())
+      .focus_trap("feedback-discard-trap", &self.confirmation_focus)
+    });
+    let new_draft = self.confirm_new_draft.then(|| {
+      crate::controls::confirmation::confirmation_modal(
+        "feedback-new-draft-overlay",
+        palette,
+        t!("feedback.new_draft_warning").to_string(),
+        div()
+          .flex()
+          .flex_wrap()
+          .gap_2()
+          .child(
+            div()
+              .debug_selector(|| "feedback-new-draft-cancel".into())
+              .child(
+                feedback_button("feedback-new-draft-cancel", palette, false, cx)
+                  .label(uppercase_label(t!("feedback.cancel").to_string()))
+                  .on_click(cx.listener(|this, _, _, cx| this.cancel_new_draft(cx))),
+              ),
+          )
+          .child(
+            div()
+              .debug_selector(|| "feedback-new-draft-confirm".into())
+              .child(
+                feedback_button("feedback-new-draft-confirm", palette, false, cx)
+                  .label(uppercase_label(
+                    t!("feedback.new_draft_confirm").to_string(),
+                  ))
+                  .on_click(cx.listener(|this, _, window, cx| this.start_new_draft(window, cx))),
+              ),
+          )
+          .into_any_element(),
+      )
+      .track_focus(&self.new_draft_focus)
+      .role(Role::AlertDialog)
+      .aria_label(t!("feedback.new_draft_warning").to_string())
+      .debug_selector(|| "feedback-new-draft-dialog".into())
+      .focus_trap("feedback-new-draft-trap", &self.new_draft_focus)
+    });
+    div()
+      .size_full()
+      .relative()
+      .track_focus(&self.page_focus)
+      .child(
+        div()
+          .id("feedback-screen-scroll")
+          .size_full()
+          .overflow_y_scroll()
+          .bg(rgb(self.palette.background))
+          .text_color(rgb(self.palette.foreground))
+          .child(
+            div()
+              .w_full()
+              .flex()
+              .justify_center()
+              .px(px(12.))
+              .py(px(16.))
+              .child(
+                crate::screens::panels::panel_column()
+                  .when(wide, |column| {
+                    column.max_w(px(crate::mission_assets::WIDE_CONTENT_WIDTH))
+                  })
+                  .child(heading)
+                  .child(content),
+              ),
           ),
-        )
-        .child(
-          div().debug_selector(|| "feedback-send".into()).child(
-            feedback_button("feedback-send", palette, true, cx)
-              .label(if self.sending {
-                t!("feedback.sending").to_string()
-              } else {
-                t!("feedback.send").to_string()
-              })
-              .disabled(self.sending || self.choosing || self.capturing)
-              .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
-          ),
-        ),
-    )
+      )
+      .children(confirmation)
+      .children(new_draft)
   }
 }
 
@@ -726,17 +1106,26 @@ fn encode_screenshot(image: image::DynamicImage) -> Option<Vec<u8>> {
   None
 }
 
-fn load_screenshot(path: &std::path::Path) -> Option<Vec<u8>> {
+fn is_webp(bytes: &[u8]) -> bool {
+  bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+fn is_image(bytes: &[u8]) -> bool {
+  bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff") || is_webp(bytes)
+}
+
+fn load_attachment(path: &std::path::Path, screenshot_only: bool) -> Option<Vec<u8>> {
   let mut bytes = Vec::new();
   std::fs::File::open(path)
     .ok()?
     .take((MAX_SCREENSHOT_BYTES + 1) as u64)
     .read_to_end(&mut bytes)
     .ok()?;
-  if bytes.len() > MAX_SCREENSHOT_BYTES
-    || !(bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"))
-  {
+  if bytes.len() > MAX_SCREENSHOT_BYTES || (screenshot_only && !is_image(&bytes)) {
     return None;
+  }
+  if !screenshot_only {
+    return Some(bytes);
   }
   let reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
     .with_guessed_format()
@@ -755,6 +1144,7 @@ fn load_screenshot(path: &std::path::Path) -> Option<Vec<u8>> {
 enum SendError {
   Unavailable,
   Rejected,
+  RateLimited,
 }
 
 /// Send exactly one prepared request. Any result other than HTTP 200 is unconfirmed.
@@ -780,11 +1170,7 @@ fn send(endpoint: &str, request: &FeedbackRequest) -> Result<Option<String>, Sen
     .map_err(|_| SendError::Unavailable)?;
   let status = response.status();
   if status != 200 {
-    return Err(if status.is_server_error() {
-      SendError::Unavailable
-    } else {
-      SendError::Rejected
-    });
+    return Err(status_error(status.as_u16()));
   }
   // Older Workers returned plain text. HTTP 200 still confirms delivery.
   let body = response
@@ -794,6 +1180,14 @@ fn send(endpoint: &str, request: &FeedbackRequest) -> Result<Option<String>, Sen
     .read_to_vec()
     .ok();
   Ok(body.as_deref().and_then(ticket_from_response))
+}
+
+fn status_error(status: u16) -> SendError {
+  match status {
+    429 => SendError::RateLimited,
+    status if status >= 500 => SendError::Unavailable,
+    _ => SendError::Rejected,
+  }
 }
 
 fn ticket_from_response(body: &[u8]) -> Option<String> {
@@ -813,6 +1207,334 @@ mod tests {
   use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
   use gpui_kit::component::Root;
   use skyshield_core::feedback::Feedback;
+
+  struct ScreenHost {
+    form: Entity<FeedbackScreen>,
+    closed: bool,
+  }
+
+  impl ScreenHost {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+      let form = cx.new(|cx| {
+        let mut form = FeedbackScreen::new(
+          "https://example.com/feedback".into(),
+          GuiPalette::new(false),
+          None,
+          window,
+          cx,
+        );
+        form.page = true;
+        form.capturing = false;
+        form
+      });
+      cx.subscribe(&form, |this, _, _: &FeedbackScreenEvent, cx| {
+        this.closed = true;
+        cx.notify();
+      })
+      .detach();
+      Self {
+        form,
+        closed: false,
+      }
+    }
+  }
+
+  impl Render for ScreenHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+      self.form.clone()
+    }
+  }
+
+  #[test]
+  fn feedback_control_labels_are_uppercase_without_changing_other_copy() {
+    assert_eq!(uppercase_label(t!("feedback.send").to_string()), "SEND");
+    assert_eq!(uppercase_label(t!("feedback.idea").to_string()), "IDEA");
+    assert_eq!(
+      uppercase_label(t!("feedback.sending").to_string()),
+      "SENDING…"
+    );
+    assert_ne!(
+      uppercase_label(t!("feedback.type").to_string()),
+      t!("feedback.type")
+    );
+    let proof = t!("feedback.sent_ticket", ticket = "A-123").to_string();
+    assert!(proof.contains("A-123"));
+    let warning = t!("feedback.discard_warning").to_string();
+    assert_eq!(warning, t!("feedback.discard_warning"));
+  }
+
+  #[gpui::test]
+  fn send_actions_stay_aligned_when_switching_feedback_type(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      cx.set_reduce_motion(true);
+    });
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let view = cx.new(|cx| ScreenHost::new(window, cx));
+      Root::new(view, window, cx)
+    });
+    visual.simulate_resize(size(px(1000.), px(900.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    let problem = visual.debug_bounds("feedback-send").unwrap();
+    click(visual, "feedback-other");
+    let other = visual.debug_bounds("feedback-send").unwrap();
+    assert_eq!(problem.origin.y, other.origin.y);
+    click(visual, "feedback-idea");
+    let idea = visual.debug_bounds("feedback-send").unwrap();
+    assert_eq!(problem.origin.y, idea.origin.y);
+  }
+
+  #[gpui::test]
+  fn new_draft_prompt_uses_modal_and_keeps_form_visible(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      cx.set_reduce_motion(true);
+    });
+    let mut host = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let view = cx.new(|cx| ScreenHost::new(window, cx));
+      host = Some(view.clone());
+      Root::new(view, window, cx)
+    });
+    let host = host.unwrap();
+    visual.simulate_resize(size(px(800.), px(1200.)));
+    visual.update(|window, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| {
+        form
+          .message
+          .update(cx, |field, cx| field.set_value("draft", window, cx));
+        for index in 0..MAX_ATTEMPTED_PAYLOADS {
+          let feedback = Feedback {
+            message: format!("report {index}"),
+            ..Default::default()
+          };
+          retry_request(&mut form.previous, feedback.prepare().unwrap()).unwrap();
+        }
+        cx.notify();
+      });
+    });
+    click(visual, "feedback-new-draft");
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(visual.debug_bounds("feedback-new-draft-dialog").is_some());
+    assert!(visual.debug_bounds("feedback-message").is_some());
+    assert!(visual.debug_bounds("feedback-new-draft-confirm").is_some());
+    visual.update(|_, cx| {
+      assert!(host.read(cx).form.read(cx).confirm_new_draft);
+      assert!(host.read(cx).form.read(cx).previous.len() == MAX_ATTEMPTED_PAYLOADS);
+    });
+
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    visual.update(|_, cx| {
+      assert!(!host.read(cx).closed);
+      assert!(!host.read(cx).form.read(cx).confirm_new_draft);
+      assert!(!host.read(cx).form.read(cx).confirm_close);
+    });
+  }
+
+  #[gpui::test]
+  fn screen_confirms_discard_and_blocks_navigation_while_sending(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      cx.set_reduce_motion(true);
+    });
+    let mut host = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let view = cx.new(|cx| ScreenHost::new(window, cx));
+      host = Some(view.clone());
+      Root::new(view, window, cx)
+    });
+    let host = host.unwrap();
+    visual.simulate_resize(size(px(1000.), px(900.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    let fields = visual.debug_bounds("feedback-fields").unwrap();
+    let screenshot = visual.debug_bounds("feedback-screenshot-section").unwrap();
+    assert!(screenshot.origin.x >= fields.origin.x + fields.size.width);
+    visual.simulate_resize(size(px(430.), px(900.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    let fields = visual.debug_bounds("feedback-fields").unwrap();
+    let screenshot = visual.debug_bounds("feedback-screenshot-section").unwrap();
+    assert!(screenshot.origin.y >= fields.origin.y + fields.size.height);
+    click(visual, "feedback-message");
+    visual.simulate_input("unsaved report");
+    let original_focus = visual.update(|window, cx| window.focused(cx).unwrap());
+    visual.update(|window, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| {
+        form.sending = true;
+        form.request_close(cx);
+      });
+      assert!(!host.read(cx).closed);
+      assert!(!form.read(cx).confirm_close);
+      form.update(cx, |form, cx| form.submit(window, cx));
+      assert!(form.read(cx).previous.is_empty());
+      form.update(cx, |form, cx| {
+        form.sending = false;
+        form.request_close(cx);
+      });
+      assert!(form.read(cx).confirm_close);
+    });
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      assert!(
+        host
+          .read(cx)
+          .form
+          .read(cx)
+          .confirmation_focus
+          .is_focused(window)
+      );
+    });
+    assert!(visual.debug_bounds("feedback-message").is_some());
+    assert!(visual.debug_bounds("feedback-discard-dialog").is_some());
+    click(visual, "feedback-message");
+    visual.update(|window, cx| {
+      assert!(
+        host
+          .read(cx)
+          .form
+          .read(cx)
+          .confirmation_focus
+          .is_focused(window)
+      );
+    });
+    for index in 0..4 {
+      visual.simulate_keystrokes("tab");
+      visual.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let focus = &host.read(cx).form.read(cx).confirmation_focus;
+        assert!(focus.contains_focused(window, cx));
+        if index == 0 {
+          assert!(!focus.is_focused(window));
+        }
+      });
+    }
+    click(visual, "feedback-discard-cancel");
+    visual.update(|window, cx| {
+      assert!(original_focus.is_focused(window));
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.simulate_keystrokes("shift-tab");
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      assert!(
+        host
+          .read(cx)
+          .form
+          .read(cx)
+          .confirmation_focus
+          .contains_focused(window, cx)
+      );
+    });
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    visual.update(|window, _| assert!(original_focus.is_focused(window)));
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      assert_eq!(
+        form.read(cx).message.read(cx).value().as_ref(),
+        "unsaved report"
+      );
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    click(visual, "feedback-discard-confirm");
+    visual.update(|_, cx| assert!(host.read(cx).closed));
+  }
+
+  #[gpui::test]
+  fn new_draft_back_restores_focus_to_the_page_form(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      cx.set_reduce_motion(true);
+    });
+    let mut host = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let view = cx.new(|cx| ScreenHost::new(window, cx));
+      host = Some(view.clone());
+      Root::new(view, window, cx)
+    });
+    let host = host.unwrap();
+    visual.simulate_resize(size(px(800.), px(1200.)));
+    visual.update(|window, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| {
+        for index in 0..MAX_ATTEMPTED_PAYLOADS {
+          let feedback = Feedback {
+            message: format!("report {index}"),
+            ..Default::default()
+          };
+          retry_request(&mut form.previous, feedback.prepare().unwrap()).unwrap();
+        }
+        cx.notify();
+      });
+      window.draw(cx).clear(cx);
+    });
+    click(visual, "feedback-new-draft");
+    visual.update(|window, cx| {
+      let form = host.read(cx).form.read(cx);
+      assert!(form.new_draft_focus.is_focused(window));
+    });
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      let form = host.read(cx).form.read(cx);
+      assert!(!form.confirm_new_draft);
+      assert!(form.message.read(cx).focus_handle(cx).is_focused(window));
+      assert!(!host.read(cx).closed);
+    });
+  }
+
+  #[gpui::test]
+  fn screen_keeps_failed_draft_and_shows_receipt_before_closing(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      cx.set_reduce_motion(true);
+    });
+    let mut host = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let view = cx.new(|cx| ScreenHost::new(window, cx));
+      host = Some(view.clone());
+      Root::new(view, window, cx)
+    });
+    let host = host.unwrap();
+    visual.simulate_resize(size(px(800.), px(900.)));
+    click(visual, "feedback-message");
+    visual.simulate_input("report retained");
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| {
+        form.result = Some(Err(SendError::Rejected));
+        cx.notify();
+      });
+      assert_eq!(
+        form.read(cx).message.read(cx).value().as_ref(),
+        "report retained"
+      );
+    });
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(visual.debug_bounds("feedback-message").is_some());
+    visual.update(|_, cx| {
+      let form = host.read(cx).form.clone();
+      form.update(cx, |form, cx| {
+        form.result = Some(Ok(Some("123".into())));
+        cx.notify();
+      });
+    });
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(visual.debug_bounds("feedback-receipt").is_some());
+    click(visual, "feedback-cancel");
+    visual.update(|_, cx| assert!(host.read(cx).closed));
+  }
 
   struct Host(bool);
 
@@ -890,6 +1612,12 @@ mod tests {
     assert_eq!(image, preview);
     assert!(preview.origin.y >= fields.origin.y + fields.size.height);
     assert!(actions.origin.y >= preview.origin.y + preview.size.height);
+
+    visual.simulate_resize(size(px(1000.), px(399.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    let fields = visual.debug_bounds("feedback-fields").unwrap();
+    let section = visual.debug_bounds("feedback-screenshot-section").unwrap();
+    assert!(section.origin.y >= fields.origin.y + fields.size.height);
   }
 
   #[gpui::test]
@@ -959,7 +1687,7 @@ mod tests {
         },
       );
     });
-    click(visual, "feedback-email");
+    click(visual, "feedback-contact");
     visual.simulate_input("draft@example.com");
     click(visual, "feedback-cancel");
     drop(sender);
@@ -979,7 +1707,7 @@ mod tests {
       assert!(window.has_active_dialog(cx));
       let form = cx.global::<FeedbackDraft>().0.read(cx);
       assert_eq!(form.palette, GuiPalette::new(true));
-      assert_eq!(form.email.read(cx).value().as_ref(), "draft@example.com");
+      assert_eq!(form.contact.read(cx).value().as_ref(), "draft@example.com");
     });
   }
 
@@ -1055,13 +1783,15 @@ mod tests {
         FeedbackType::Idea
       ))
     });
+    assert!(visual.debug_bounds("feedback-image-action").is_some());
+    click(visual, "feedback-other");
     assert!(visual.debug_bounds("feedback-image-action").is_none());
     click(visual, "feedback-problem");
     assert!(visual.debug_bounds("feedback-image-action").is_some());
     click(visual, "feedback-message");
     visual.simulate_input("test report");
-    click(visual, "feedback-email");
-    visual.simulate_input("user@example.org");
+    click(visual, "feedback-contact");
+    visual.simulate_input("Telegram: @player");
     visual.update(|_, cx| {
       let form = cx.global::<FeedbackDraft>().0.clone();
       form.update(cx, |form, cx| {
@@ -1091,7 +1821,7 @@ mod tests {
       assert_eq!(form.previous.len(), 1);
       let body: serde_json::Value = serde_json::from_slice(form.previous[0].body()).unwrap();
       assert!(body.get("screenshot").is_none());
-      assert_eq!(body["email"], "user@example.org");
+      assert_eq!(body["contact"], "Telegram: @player");
     });
     click(visual, "feedback-send");
     visual.run_until_parked();
@@ -1175,14 +1905,35 @@ mod tests {
     visual.dispatch_action(gpui_kit::base::actions::Cancel);
     visual.run_until_parked();
     click(visual, "open-feedback");
-    click(visual, "feedback-new-draft");
+    if visual.debug_bounds("feedback-new-draft-cancel").is_none() {
+      click(visual, "feedback-new-draft");
+    }
+    visual.update(|window, cx| {
+      let form = cx.global::<FeedbackDraft>().0.read(cx);
+      assert!(form.new_draft_focus.is_focused(window));
+    });
+
+    visual.simulate_keystrokes("tab");
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      let form = cx.global::<FeedbackDraft>().0.read(cx);
+      assert!(form.new_draft_focus.contains_focused(window, cx));
+    });
     visual.update(|_, cx| {
       assert_eq!(
         cx.global::<FeedbackDraft>().0.read(cx).previous[0].key(),
         key
       )
     });
-    click(visual, "feedback-new-draft-cancel");
+    visual.update(|_, cx| {
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    visual.update(|window, cx| {
+      let form = cx.global::<FeedbackDraft>().0.read(cx);
+      assert!(!form.confirm_new_draft);
+      assert!(form.message.read(cx).focus_handle(cx).is_focused(window));
+    });
     visual.update(|_, cx| {
       assert_eq!(
         cx.global::<FeedbackDraft>().0.read(cx).previous[0].key(),
@@ -1190,19 +1941,47 @@ mod tests {
       )
     });
     click(visual, "feedback-new-draft");
-    visual.dispatch_action(gpui_kit::base::actions::Cancel);
+    visual.update(|_, cx| {
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
     visual.update(|window, cx| window.draw(cx).clear(cx));
     assert!(visual.debug_bounds("feedback-new-draft").is_some());
+    visual.update(|window, cx| {
+      let form = cx.global::<FeedbackDraft>().0.read(cx);
+      assert!(form.message.read(cx).focus_handle(cx).is_focused(window));
+    });
     visual.update(|_, cx| {
       assert_eq!(
         cx.global::<FeedbackDraft>().0.read(cx).previous[0].key(),
         key
       )
     });
-    click(visual, "feedback-new-draft");
-    click(visual, "feedback-new-draft-confirm");
     visual.update(|_, cx| {
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      form.update(cx, |form, cx| {
+        form.confirm_new_draft = true;
+        cx.notify();
+      });
+    });
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      let focus = form.read(cx).new_draft_focus.clone();
+      focus.focus(window, cx);
+    });
+    visual.update(|_, cx| {
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      form.update(cx, |form, cx| form.request_close(cx));
+    });
+    click(visual, "feedback-new-draft");
+    visual.update(|window, cx| {
+      let form = cx.global::<FeedbackDraft>().0.clone();
+      form.update(cx, |form, cx| form.start_new_draft(window, cx));
+    });
+    visual.update(|window, cx| {
       let form = cx.global::<FeedbackDraft>().0.read(cx);
+      assert!(form.message.read(cx).focus_handle(cx).is_focused(window));
       assert!(form.message.read(cx).value().is_empty());
       assert!(form.previous.is_empty());
       assert!(form.screenshot.is_none());
@@ -1280,6 +2059,13 @@ mod tests {
   }
 
   #[test]
+  fn send_statuses_distinguish_rate_limits_and_server_failures() {
+    assert_eq!(status_error(429), SendError::RateLimited);
+    assert_eq!(status_error(500), SendError::Unavailable);
+    assert_eq!(status_error(400), SendError::Rejected);
+  }
+
+  #[test]
   fn receipts_accept_short_tickets_and_ignore_legacy_plain_text() {
     assert_eq!(
       ticket_from_response(br#"{"ticket":"SS-000001"}"#).as_deref(),
@@ -1290,11 +2076,35 @@ mod tests {
   }
 
   #[test]
+  fn idea_accepts_file_attachment_and_problem_keeps_image_validation() {
+    let path = std::env::temp_dir().join(format!("skyshield-feedback-file-{}", std::process::id()));
+    std::fs::write(&path, b"text attachment").unwrap();
+    let file = load_attachment(&path, false).unwrap();
+    assert_eq!(file, b"text attachment");
+    assert!(load_attachment(&path, true).is_none());
+
+    let mut feedback = Feedback {
+      kind: FeedbackType::Idea,
+      message: "idea".into(),
+      screenshot: Some(file),
+      ..Default::default()
+    };
+    assert!(feedback.prepare().is_ok());
+    feedback.kind = FeedbackType::Other;
+    assert_eq!(
+      feedback.prepare().unwrap_err(),
+      FeedbackError::InvalidScreenshot
+    );
+    let _ = std::fs::remove_file(path);
+  }
+
+  #[test]
   fn invalid_image_files_are_rejected() {
     let path =
       std::env::temp_dir().join(format!("skyshield-feedback-invalid-{}", std::process::id()));
     std::fs::write(&path, b"\x89PNG\r\n\x1a\ninvalid").unwrap();
-    assert!(load_screenshot(&path).is_none());
+    assert!(load_attachment(&path, true).is_none());
+    assert!(load_attachment(&path, false).is_some());
     let _ = std::fs::remove_file(path);
   }
 

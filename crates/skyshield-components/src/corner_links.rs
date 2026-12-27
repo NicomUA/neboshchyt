@@ -21,7 +21,10 @@ const U24_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/u24.svg");
 const OLD_BOI_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/oldboi.svg");
 const NICOMUA_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/nicomua.svg");
 
-pub fn home_links(palette: GuiPalette) -> impl IntoElement {
+pub fn home_links(
+  palette: GuiPalette,
+  on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
   div()
     .id("home-links")
     .w_full()
@@ -89,7 +92,7 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
           },
         )),
     )
-    .child(version_badge(palette))
+    .child(version_badge(palette, on_feedback))
 }
 
 struct IconLink {
@@ -155,7 +158,7 @@ mod tests {
         .flex()
         .flex_col()
         .justify_end()
-        .child(home_links(GuiPalette::new(false)))
+        .child(home_links(GuiPalette::new(false), |_, _, _| {}))
     }
   }
 
