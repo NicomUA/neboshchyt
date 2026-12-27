@@ -1,12 +1,16 @@
 use std::{io::Read, time::Duration};
 
-use crate::gui_theme::{GuiPalette, on_fill_color};
+use crate::{
+  controls::segmented::SegmentedControl,
+  gui_theme::{GuiPalette, on_fill_color},
+};
 
 use futures::future::{Either, select};
 use gpui::prelude::FluentBuilder;
 use gpui::{
   App, AppContext, Context, Entity, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
   ParentElement, PathPromptOptions, Render, Styled, StyledImage, Task, Window, div, img, px, rgb,
+  rgba,
 };
 use gpui_kit::component::{
   Disableable, WindowExt,
@@ -435,8 +439,7 @@ impl Render for FeedbackForm {
       .flex_col()
       .gap_3()
       .min_w_0();
-    let mut choices = div().flex().gap_2().flex_wrap();
-    for (id, label, kind) in [
+    let options = [
       (
         "feedback-problem",
         "feedback.problem",
@@ -444,20 +447,43 @@ impl Render for FeedbackForm {
       ),
       ("feedback-idea", "feedback.idea", FeedbackType::Idea),
       ("feedback-other", "feedback.other", FeedbackType::Other),
-    ] {
-      let selected = std::mem::discriminant(&self.kind) == std::mem::discriminant(&kind);
-      choices = choices.child(
-        div().debug_selector(move || id.into()).child(
-          feedback_button(id, palette, selected, cx)
-            .label(t!(label).to_string())
-            .disabled(self.sending || self.choosing || self.capturing)
-            .on_click(cx.listener(move |this, _, _, cx| {
-              this.kind = kind;
-              cx.notify();
-            })),
-        ),
+    ];
+    let selected = options
+      .iter()
+      .position(|(_, _, kind)| std::mem::discriminant(&self.kind) == std::mem::discriminant(kind))
+      .unwrap_or_default();
+    let choices = SegmentedControl::new("feedback-type", selected, palette, cx.reduce_motion())
+      .buttons(
+        options
+          .into_iter()
+          .enumerate()
+          .map(|(index, (id, label, kind))| {
+            div()
+              .debug_selector(move || id.into())
+              .flex_1()
+              .min_w_0()
+              .child(
+                Button::new(id)
+                  .ghost()
+                  .toggled(index == selected)
+                  .label(t!(label).to_string())
+                  .h(px(44.))
+                  .w_full()
+                  .min_w_0()
+                  .px(px(2.))
+                  .rounded(px(10.))
+                  .text_sm()
+                  .bg(rgba(0))
+                  .text_color(rgb(palette.foreground))
+                  .disabled(self.sending || self.choosing || self.capturing)
+                  .on_click(cx.listener(move |this, _, _, cx| {
+                    this.kind = kind;
+                    cx.notify();
+                  })),
+              )
+              .into_any_element()
+          }),
       );
-    }
     fields = fields
       .child(
         div()
