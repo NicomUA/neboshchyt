@@ -139,9 +139,8 @@ jobs:
           set -euo pipefail
           PREV=$(git describe --tags --abbrev=0 "${TAG}^")
           mkdir -p play-notes
-          # The version bump commit is not a user-facing change.
-          git log --no-merges --pretty='- %s' "${PREV}..${TAG}" \
-            | grep -v '^- chore: bump version to ' > commits.txt || true
+          git log --no-merges --extended-regexp --grep='^(feat|fix)(\([^)]*\))?!?: ' \
+            --pretty='- %s' "${PREV}..${TAG}" > commits.txt
           if [[ ! -s commits.txt ]]; then
             echo "Maintenance release." > commits.txt
           fi
