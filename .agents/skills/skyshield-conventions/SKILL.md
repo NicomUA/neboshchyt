@@ -26,7 +26,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 - `UpperCamelCase` types and variants, `snake_case` functions/locals/fields, `SCREAMING_SNAKE_CASE` constants.
 - Frontend structs: `SkyShieldApp` (desktop) and `MobileSkyShield` (mobile); each holds an `AppState`.
 - Render helpers called from the parent module are `pub(super)`; the rest stay private.
-- Domain words: secret, guess, attempts, mission, target, phase, outcome, feedback. Do not restore removed hints.
+- Domain words: secret, guess, attempts, mission, target, phase, outcome, feedback, hint.
 
 ## Comments
 

@@ -25,8 +25,8 @@ One `Cargo.lock`; `[workspace.package]` owns version and Rust edition (`2024`). 
 ## Gameplay and UI contracts
 
 - Code defines current behavior; the approved НЕБОЩИТ handoff, not old Sonar, defines visual acceptance. For desktop/mobile UI changes or reviews, follow [UI_STYLE_GUIDE.md](.agents/UI_STYLE_GUIDE.md) for all eight states, read `docs/design/DESIGN_HANDOFF.md`, inspect `docs/design/final/*.png`, and use `assets/neboshchyt/theme/layout_tokens.json`. CLI has its own presentation.
-- Preserve tested presets in `crates/skyshield-core/src/game/mission.rs` unless asked to rebalance (range / targets / shared attempts / seconds): Easy `1–10 / 1 / unlimited / untimed`; Medium `1–50 / 3 / 24 / 180`; Hard `1–100 / 5 / 15 / 120`; Extreme `1–250 / 10 / 20 / 90`. Custom capacity: 48.
-- GUI choices always include the secret and sample the original range: Easy 10, Medium/Hard/Extreme 20, Custom 10 or 20 if the range spans at least 50. Wrong guesses reshuffle without shrinking the count. Repeated wrong guesses cost an extra attempt on Hard/Extreme; history resets per target. Active-range indicators don't filter choices. Preserve legacy CLI and interactive missions; CLI accepts any number in range.
+- Preserve tested presets in `crates/skyshield-core/src/game/mission.rs` unless asked to rebalance (range / targets / shared attempts / seconds): Easy `1–10 / 1 / unlimited / untimed`; Medium `1–50 / 3 / 24 / 180`; Hard `1–100 / 5 / 15 / 120`; Extreme `1–250 / 10 / 30 / 120`. Custom capacity: 48.
+- GUI choices always include the secret and sample the original range: Easy 10, Medium/Hard/Extreme 20, Custom 10 or 20 if the range spans at least 50. Wrong guesses reshuffle without shrinking the count. Repeated wrong guesses cost an extra attempt on Hard/Extreme; history resets per target. Active-range indicators don't filter choices. Non-Training GUI missions allow one hint per mission; ordinary Training hides hints, and the tutorial offers Scan only. CLI has no hint menu and accepts any number in range.
 - Mission selection enters Playing immediately, with no intro screen, phase, or timer. Start the clock after the first rendered active frame; splash is cold-start only. Keep transitions nonblocking: fades 190 ms, panels 170 ms, Home ↔ Gameplay radar morph 600 ms.
 
 ## Localization and settings
@@ -46,12 +46,13 @@ One `Cargo.lock`; `[workspace.package]` owns version and Rust edition (`2024`). 
 - `publish.yml` pushes the `neboshchyt` cask to `NicomUA/homebrew-tap` using `HOMEBREW_TAP_TOKEN` with write access. Install: `brew install --cask NicomUA/tap/neboshchyt`.
 - `release.yml` derives the next patch from root `Cargo.toml`, bumps `Cargo.lock`, builds, tags, and publishes. Don't bump versions by hand on `main`. `test.yml` runs desktop/mobile tests and an iOS cross-check on PRs; headless host tests don't replace native builds or device checks.
 
-## Rust / Cargo Rules
+## Rust / Cargo / Tools Rules
 
 - Always run Cargo with `-q --message-format=short` (e.g., `cargo check -q --message-format=short`).
 - Never run `cargo build` just to verify syntax or types; use `cargo check`.
 - When running tests, use `cargo test -q` and filter by test name when debugging a single failure.
 - Fix compiler errors in batches per file rather than re-running cargo after every single line edit.
+- All tools should use silent (quite) output mode and show only if something is wront(err, warn, alert, etc).
 
 ## Commands
 

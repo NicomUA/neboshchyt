@@ -62,7 +62,7 @@ Screenshots are illustrative and may show older attempt budgets; the [mission ta
 | Training    | `easy`    | 1–10  |       1 |       Unlimited | Stopwatch |             10 |
 | Patrol      | `medium`  | 1–50  |       3 |              24 | 3:00      |             20 |
 | Night Watch | `hard`    | 1–100 |       5 |              15 | 2:00      |             20 |
-| Last Line   | `extreme` | 1–250 |      10 |              20 | 1:30      |             20 |
+| Last Line   | `extreme` | 1–250 |      10 |              30 | 2:00      |             20 |
 
 - Candidates are sampled from the original mission range and always include the target. Misses narrow the displayed active range, not the candidate pool; wrong-guess histories reset per target.
 - Each valid guess costs one attempt. A repeated incorrect guess against the same target costs one extra attempt in Night Watch and Last Line.

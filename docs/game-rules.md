@@ -9,7 +9,7 @@ Rules live in `crates/skyshield-core/src/game.rs` and `crates/skyshield-core/src
 | Training    | Easy    | 1–10  | 1       | Unlimited          | No limit (stopwatch) | 10                                 |
 | Patrol      | Medium  | 1–50  | 3       | 24                 | 3:00                 | 20                                 |
 | Night Watch | Hard    | 1–100 | 5       | 15                 | 2:00                 | 20                                 |
-| Last Line   | Extreme | 1–250 | 10      | 20                 | 1:30                 | 20                                 |
+| Last Line   | Extreme | 1–250 | 10      | 30                 | 2:00                 | 20                                 |
 | Custom      | —       | 1–255 | 1–48    | 1–250 or unlimited | 5–600 s or unlimited | 10, or 20 when span is at least 50 |
 
 `--level` selects a preset and skips the menu. Movement affects the radar presentation, not the secret.
@@ -25,7 +25,9 @@ Movement modes: `Still`, `Slow`, `OnMiss` (approach after a miss), `Continuous`.
 
 Guess every target to win. Attempts are shared; each valid guess costs one, including hits and repeats. On Hard and Extreme, a repeated wrong guess on the current target costs one extra attempt. Invalid or out-of-range input costs nothing.
 
-A miss reports higher or lower and narrows the active-range indicator. A hit advances after feedback and resets per-target history and range. A final hit wins even on the last attempt; otherwise exhausting attempts or the time limit loses. No hint.
+A miss reports higher or lower and narrows the active-range indicator. A hit advances after feedback and resets per-target history and range. A final hit wins even on the last attempt; otherwise exhausting attempts or the time limit loses.
+
+Non-Training desktop and mobile missions allow one hint per mission: Scan marks the active target's zone in one of five balanced radar sectors, +30 seconds extends a timed mission, or +5 shots extends a limited attempt budget. Scan is unavailable when the original range has fewer than 10 numbers. Hints pause the mission while the menu is open; ordinary Training has no hint button. The tutorial offers Scan only. CLI has no hint menu.
 
 | Input                             | Result                           | Costs an attempt                          |
 | --------------------------------- | -------------------------------- | ----------------------------------------- |
@@ -52,7 +54,7 @@ GUI choices are sampled from the original range, not the narrowed indicator: up 
   - before any guess → `Ready`
 - The active-range indicator and `narrowed_pct` use the narrowed bounds.
 
-There is no hint mechanic in any frontend.
+The hint menu is available only in desktop and mobile gameplay, not in the CLI.
 
 ## Custom mode
 
