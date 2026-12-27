@@ -2,23 +2,33 @@ package ua.com.nicom.skyshield;
 
 import android.app.NativeActivity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.KeyEvent;
+import android.view.PixelCopy;
+import android.view.Surface;
 import android.view.View;
 import android.view.Window;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.io.ByteArrayOutputStream;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class MainActivity extends NativeActivity {
 
@@ -105,6 +115,49 @@ public final class MainActivity extends NativeActivity {
 
   public long getLaunchId() {
     return launchId;
+  }
+
+  // Called from a Rust worker with the exact surface GPUI renders into.
+  public byte[] captureFeedbackScreenshot(
+    Surface surface,
+    int width,
+    int height
+  ) {
+    if (Looper.myLooper() == Looper.getMainLooper() || !surface.isValid()) {
+      return null;
+    }
+    try {
+      Bitmap bitmap = Bitmap.createBitmap(
+        width,
+        height,
+        Bitmap.Config.ARGB_8888
+      );
+      CompletableFuture<Integer> copy = new CompletableFuture<>();
+      PixelCopy.request(
+        surface,
+        bitmap,
+        copy::complete,
+        new Handler(Looper.getMainLooper())
+      );
+      // On timeout the copy may still be in flight, so don't recycle its bitmap.
+      int result = copy.get(1, TimeUnit.SECONDS);
+      try {
+        if (result != PixelCopy.SUCCESS) {
+          return null;
+        }
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        return bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
+          ? png.toByteArray()
+          : null;
+      } finally {
+        bitmap.recycle();
+      }
+    } catch (InterruptedException ignored) {
+      Thread.currentThread().interrupt();
+      return null;
+    } catch (ExecutionException | TimeoutException | RuntimeException ignored) {
+      return null;
+    }
   }
 
   // NativeActivity takes the window's input queue, so Java dispatchKeyEvent never

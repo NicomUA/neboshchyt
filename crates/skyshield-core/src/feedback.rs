@@ -9,6 +9,10 @@ pub const FALLBACK_URL: &str = "https://github.com/NicomUA/neboshchyt/issues/new
 /// Set to the full HTTPS `/feedback` URL when building a release.
 pub const FEEDBACK_ENDPOINT: Option<&str> = option_env!("SKYSHIELD_FEEDBACK_URL");
 
+pub fn configured_endpoint(endpoint: Option<&str>) -> Option<&str> {
+  endpoint.map(str::trim).filter(|value| !value.is_empty())
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FeedbackType {
@@ -22,6 +26,7 @@ pub enum FeedbackType {
 pub struct Feedback {
   pub kind: FeedbackType,
   pub message: String,
+  pub email: Option<String>,
   pub version: Option<String>,
   pub platform: Option<String>,
   pub os: Option<String>,
@@ -33,6 +38,7 @@ pub struct Feedback {
 #[derive(Debug, PartialEq, Eq)]
 pub enum FeedbackError {
   InvalidMessage,
+  InvalidEmail,
   InvalidDetail,
   InvalidScreenshot,
 }
@@ -42,6 +48,8 @@ struct Payload<'a> {
   #[serde(rename = "type")]
   kind: FeedbackType,
   message: &'a str,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  email: Option<&'a str>,
   #[serde(skip_serializing_if = "Option::is_none")]
   version: Option<&'a str>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,6 +106,25 @@ impl Feedback {
     {
       return Err(FeedbackError::InvalidMessage);
     }
+    let email = self
+      .email
+      .as_deref()
+      .map(str::trim)
+      .filter(|s| !s.is_empty());
+    if email.is_some_and(|email| {
+      email.len() > 254
+        || email
+          .chars()
+          .any(|ch| ch.is_whitespace() || ch.is_control())
+        || !email.split_once('@').is_some_and(|(local, domain)| {
+          !local.is_empty()
+            && !domain.contains('@')
+            && domain.contains('.')
+            && domain.split('.').all(|part| !part.is_empty())
+        })
+    }) {
+      return Err(FeedbackError::InvalidEmail);
+    }
     let details = [
       &self.version,
       &self.platform,
@@ -126,6 +153,7 @@ impl Feedback {
     let body = serde_json::to_vec(&Payload {
       kind: self.kind,
       message: &self.message,
+      email,
       version: self.version.as_deref(),
       platform: self.platform.as_deref(),
       os: self.os.as_deref(),
@@ -163,6 +191,16 @@ impl Feedback {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn endpoint_ignores_missing_and_whitespace_values() {
+    assert_eq!(configured_endpoint(None), None);
+    assert_eq!(configured_endpoint(Some(" \n\t")), None);
+    assert_eq!(
+      configured_endpoint(Some(" https://example.com/feedback ")),
+      Some("https://example.com/feedback")
+    );
+  }
 
   #[test]
   fn request_preserves_unicode_and_omits_unspecified_fields() {
@@ -203,6 +241,30 @@ mod tests {
         "os": "Android 15", "device": "Pixel", "screen": "1080x2400"
       })
     );
+  }
+
+  #[test]
+  fn optional_email_is_trimmed_and_invalid_addresses_are_rejected() {
+    let mut feedback = Feedback {
+      message: "report".into(),
+      ..Default::default()
+    };
+    for (input, expected) in [
+      ("  ", None),
+      (" user+game@example.org ", Some("user+game@example.org")),
+    ] {
+      feedback.email = Some(input.into());
+      let body: serde_json::Value =
+        serde_json::from_slice(feedback.prepare().unwrap().body()).unwrap();
+      assert_eq!(
+        body.get("email").and_then(serde_json::Value::as_str),
+        expected
+      );
+    }
+    for invalid in ["invalid", "u@@example.org", "u@.org", "u\nname@example.org"] {
+      feedback.email = Some(invalid.into());
+      assert_eq!(feedback.prepare().unwrap_err(), FeedbackError::InvalidEmail);
+    }
   }
 
   #[test]

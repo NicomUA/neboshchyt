@@ -7,6 +7,7 @@ pub mod achievements;
 pub mod controls;
 pub mod corner_links;
 pub mod crash_reporting;
+pub mod feedback;
 pub mod gui_theme;
 pub mod mission_assets;
 pub mod screens;

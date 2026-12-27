@@ -172,7 +172,6 @@ mod tests {
       ("home-savelife-link", SUPPORT_SAVELIFE_URL),
       ("home-u24-link", SUPPORT_U24_URL),
       ("home-oldboi-link", OLDBOI_URL),
-      ("home-bug-link", skyshield_core::app::BUG_REPORT_URL),
     ] {
       let bounds = visual
         .debug_bounds(selector)
