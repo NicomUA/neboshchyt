@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
-pub const MAX_MESSAGE_CHARS: usize = 5_000;
+pub const MAX_MESSAGE_CHARS: usize = 500;
 pub const MAX_DETAIL_CHARS: usize = 200;
 pub const MAX_SCREENSHOT_BYTES: usize = 2 * 1024 * 1024;
 pub const FALLBACK_URL: &str = "https://github.com/NicomUA/neboshchyt/issues/new/choose";
@@ -336,7 +336,15 @@ mod tests {
       feedback.prepare().unwrap_err(),
       FeedbackError::InvalidMessage
     );
-    feedback.message = "🚀".repeat(MAX_MESSAGE_CHARS);
+    assert_eq!(MAX_MESSAGE_CHARS, 500);
+    feedback.message = "a".repeat(500);
+    assert!(feedback.prepare().is_ok());
+    feedback.message.push('a');
+    assert_eq!(
+      feedback.prepare().unwrap_err(),
+      FeedbackError::InvalidMessage
+    );
+    feedback.message = "🚀".repeat(500);
     assert!(feedback.prepare().is_ok());
     feedback.message.push('x');
     assert_eq!(

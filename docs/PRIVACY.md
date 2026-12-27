@@ -1,19 +1,24 @@
 # Sky Shield — Privacy Policy
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-27
 
 Sky Shield (Ukrainian: **НЕБОЩИТ**) is a radar-themed number-guessing game
 developed by NicomDecision. This policy explains what data the game handles on
 desktop, terminal (CLI), Android, and iOS.
 
-In short: **Sky Shield does not collect, transmit, sell, or share any personal
-data.** The game works entirely on your device.
+In short: gameplay data stays on your device. If you choose to submit feedback,
+the information described below is sent to the feedback service.
 
 ## Data we collect
 
-**None.** The game has no accounts, no analytics, no telemetry, no advertising
-SDK, and no crash reporting. It does not ask for your name, email address,
-location, contacts, or any other personal information.
+The game has no accounts, analytics, telemetry, advertising SDK, or automatic
+crash reporting. Optional feedback can include your message and email address,
+as well as a screenshot, which may contain personal or sensitive information.
+The app also sends its version, platform, operating-system name and, when
+available, display dimensions in logical pixels. It does not currently send an
+OS version or device model. Feedback may be published in a public GitHub issue.
+Personal information is masked on a best-effort basis, but masking may miss
+information. Do not include sensitive information in feedback or screenshots.
 
 ## Data stored on your device
 
@@ -46,8 +51,13 @@ On iOS, deleting the app removes its data.
 
 ## Network access
 
-The game itself makes no network requests. It contains no analytics or
-updates-over-the-network code.
+When you submit the in-app feedback form, the app sends the feedback over HTTPS
+to the configured feedback service for delivery to the feedback team. A problem
+report may include an automatically captured screenshot; you can remove it or
+choose another before sending. The screenshot is not sent for other feedback
+types. If delivery is unavailable, or the service is not configured, the app
+can open an external feedback form in your browser. The game has no analytics
+or updates-over-the-network code.
 
 Some screens show optional links (developer site, Ukrainian support
 fundraisers, a YouTube channel, and a bug-report form). These open in your
@@ -60,21 +70,21 @@ policies.
 
 ## Permissions
 
-- **Android:** the app requests only `VIBRATE`, used for optional haptic
-  feedback when vibration is enabled in settings.
+- **Android:** the app requests `VIBRATE` for optional haptic feedback and
+  `INTERNET` for submitting feedback.
 - **iOS:** no special permissions are requested.
 - **Desktop / CLI:** no special permissions are requested.
 
 ## Children's privacy
 
-The game does not collect data from anyone, including children under 13, so it
-does not knowingly collect personal information from children.
+The optional feedback form can collect personal information provided by a user,
+including a child. Please do not submit personal or sensitive information.
 
 ## Third-party services
 
-The game uses no third-party analytics, advertising, or tracking services. The
-only third parties involved are the app stores and download hosts that deliver
-the game, and the websites behind the optional links listed above.
+The game uses no third-party analytics, advertising, or tracking services.
+Feedback is processed by the configured feedback service. App stores, download
+hosts, and websites opened through optional links have their own policies.
 
 ## Changes to this policy
 

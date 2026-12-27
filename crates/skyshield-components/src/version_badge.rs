@@ -48,7 +48,7 @@ fn version_badge_with_endpoint(
         .cursor_pointer()
         .aria_label(t!("menu.bug_report_label").to_string())
         .on_click(move |_, window, cx| {
-          crate::feedback::open_with_endpoint(endpoint, window, cx);
+          crate::feedback::open_with_endpoint(endpoint, palette, window, cx);
         })
         .child(
           svg()

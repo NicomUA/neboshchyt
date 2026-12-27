@@ -1,7 +1,7 @@
 use gpui_kit::{App, Task, Window};
 use image::DynamicImage;
 
-/// Call and await this before opening the feedback dialog: native frames can arrive asynchronously.
+// Native frames can arrive after the feedback dialog opens.
 pub(super) fn capture(window: &Window, cx: &App) -> Task<Option<DynamicImage>> {
   #[cfg(target_os = "macos")]
   return macos::capture(window, cx);
