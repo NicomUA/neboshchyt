@@ -46,6 +46,13 @@ One `Cargo.lock`; `[workspace.package]` owns version and Rust edition (`2024`). 
 - `publish.yml` pushes the `neboshchyt` cask to `NicomUA/homebrew-tap` using `HOMEBREW_TAP_TOKEN` with write access. Install: `brew install --cask NicomUA/tap/neboshchyt`.
 - `release.yml` derives the next patch from root `Cargo.toml`, bumps `Cargo.lock`, builds, tags, and publishes. Don't bump versions by hand on `main`. `test.yml` runs desktop/mobile tests and an iOS cross-check on PRs; headless host tests don't replace native builds or device checks.
 
+## Rust / Cargo Rules
+
+- Always run Cargo with `-q --message-format=short` (e.g., `cargo check -q --message-format=short`).
+- Never run `cargo build` just to verify syntax or types; use `cargo check`.
+- When running tests, use `cargo test -q` and filter by test name when debugging a single failure.
+- Fix compiler errors in batches per file rather than re-running cargo after every single line edit.
+
 ## Commands
 
 ```bash
