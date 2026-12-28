@@ -225,7 +225,7 @@ impl MobileSkyShield {
       |hint, button| {
         button.on_click(cx.listener(move |this, _, window, cx| {
           if this.app.choose_hint(hint, Instant::now()) {
-            this.hint_menu_focus.focus(window, cx);
+            this.hint_trigger_focus.focus(window, cx);
             cx.notify();
           }
         }))

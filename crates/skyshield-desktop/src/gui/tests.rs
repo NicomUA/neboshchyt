@@ -1046,6 +1046,27 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
       assert!(game.guess(secret, o, cx));
       game.app.advance_mission(now, true);
       assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert!(visual.debug_bounds("tutorial-second-target").is_some());
+  window
+    .update(&mut visual, |game, o, cx| {
+      let round = game.app.mission().unwrap().round();
+      let wrong = *round
+        .current_buttons()
+        .iter()
+        .find(|&&number| number != round.secret)
+        .expect("tutorial offers a wrong choice");
+      assert!(game.guess(wrong, o, cx));
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert!(visual.debug_bounds("tutorial-second-target").is_some());
+  window
+    .update(&mut visual, |game, o, cx| {
       let next_secret = game.app.mission().unwrap().round().secret;
       assert!(game.guess(next_secret, o, cx));
       game.app.advance_mission(now + Duration::from_secs(1), true);
@@ -1053,6 +1074,7 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
     })
     .unwrap();
   draw(&mut visual);
+  assert!(visual.debug_bounds("tutorial-second-target").is_none());
   window
     .update(&mut visual, |game, _, _| {
       assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Completed));

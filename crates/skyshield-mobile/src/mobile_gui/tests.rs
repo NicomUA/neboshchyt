@@ -298,7 +298,7 @@ fn help_button_opens_paused_menu_and_system_back_restores_focus(cx: &mut gpui::T
       host.read(cx).app.mission().unwrap().hint(),
       Some(skyshield_core::game::mission::Hint::Scan)
     );
-    assert!(host.read(cx).hint_menu_focus.is_focused(window));
+    assert!(host.read(cx).hint_trigger_focus.is_focused(window));
     assert_eq!(host.read(cx).app.mission().unwrap().history().len(), 0);
   });
   let enter = gpui::Keystroke::parse("enter").unwrap();
@@ -1516,7 +1516,15 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
       assert!(game.guess(secret, cx));
       game.app.advance_mission(std::time::Instant::now(), true);
       assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
-      let next_secret = game.app.mission().unwrap().round().secret;
+      let round = game.app.mission().unwrap().round();
+      let next_secret = round.secret;
+      let wrong = *round
+        .current_buttons()
+        .iter()
+        .find(|&&number| number != next_secret)
+        .expect("tutorial offers a wrong choice");
+      assert!(game.guess(wrong, cx));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
       assert!(game.guess(next_secret, cx));
       game.app.advance_mission(std::time::Instant::now(), true);
       cx.notify();
