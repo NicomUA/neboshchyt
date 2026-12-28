@@ -320,3 +320,68 @@ fn repeated_penalty_saturates_remaining_budget() {
   assert_eq!(mission.attempts_remaining(), Some(0));
   assert_eq!(mission.phase(), Phase::Finished(Outcome::AttemptsExhausted));
 }
+
+#[test]
+fn deep_scan_stays_active_until_mission_end_and_blocks_scan() {
+  let now = Instant::now();
+  let unlocks = HintUnlocks {
+    deep_scan: true,
+    veteran_kit: true,
+    ..HintUnlocks::default()
+  };
+  let mut mission = MissionState::seeded(exact(2, Some(10)), LIMITS, 5, 1).unwrap();
+  mission.start(now);
+  assert!(!mission.hint_available(Hint::DeepScan));
+  assert!(mission.use_hint_with(Hint::DeepScan, unlocks, now));
+  assert!(mission.radar_boosted());
+  assert!(!mission.hint_available_with(Hint::Scan, unlocks));
+  let secret = mission.round().secret;
+  assert_eq!(mission.guess(secret, now), Some(Feedback::Hit));
+  mission.complete_hit(now);
+  assert!(mission.radar_boosted());
+}
+
+#[test]
+fn resupply_refunds_spent_attempts_without_clearing_stats() {
+  let now = Instant::now();
+  let unlocks = HintUnlocks {
+    resupply: true,
+    ..HintUnlocks::default()
+  };
+  let config = MissionConfig {
+    target_count: 1,
+    attempt_budget: Some(5),
+    ..MissionConfig::preset(Level::Medium)
+  };
+  let mut mission = MissionState::seeded(config, LIMITS, 6, 1).unwrap();
+  mission.start(now);
+  assert!(!mission.hint_available_with(Hint::Resupply, unlocks));
+  let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+  mission.guess(wrong, now);
+  assert_eq!(mission.attempts_spent(), 1);
+  assert_eq!(mission.attempts_remaining(), Some(4));
+  assert!(mission.use_hint_with(Hint::Resupply, unlocks, now));
+  assert_eq!(mission.attempts_spent(), 1);
+  assert_eq!(mission.attempts_remaining(), Some(5));
+}
+
+#[test]
+fn veteran_kit_allows_two_distinct_hints_and_applies_second_bonus() {
+  let now = Instant::now();
+  let unlocks = HintUnlocks {
+    veteran_kit: true,
+    ..HintUnlocks::default()
+  };
+  let config = MissionConfig {
+    time_limit: Some(Duration::from_secs(60)),
+    ..exact(2, Some(10))
+  };
+  let mut mission = MissionState::seeded(config, LIMITS, 7, 1).unwrap();
+  mission.start(now);
+  assert!(mission.use_hint_with(Hint::Scan, unlocks, now));
+  assert!(!mission.hint_available_with(Hint::Scan, unlocks));
+  assert_eq!(mission.hints_remaining(unlocks), 1);
+  assert!(mission.use_hint_with(Hint::Shots, unlocks, now));
+  assert_eq!(mission.attempt_budget(), Some(15));
+  assert_eq!(mission.hints_remaining(unlocks), 0);
+}

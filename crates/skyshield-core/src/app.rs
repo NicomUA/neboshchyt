@@ -3,8 +3,8 @@
 
 use crate::audio::{Audio, Availability, AvailabilityWatch, Cue};
 use crate::game::mission::{
-  Feedback, Hint, MissionConfig, MissionLimits, MissionState, MissionStats, Movement, Outcome,
-  Phase, mission_stats_path,
+  Feedback, Hint, HintUnlocks, MissionConfig, MissionLimits, MissionState, MissionStats, Movement,
+  Outcome, Phase, mission_stats_path,
 };
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, Level, Step,
@@ -915,14 +915,20 @@ impl AppState {
     self.persist_settings();
   }
 
+  pub fn hint_unlocks(&self) -> HintUnlocks {
+    HintUnlocks::from_achievements(&self.achievements)
+  }
+
   pub fn hint_menu_open(&self) -> bool {
     self.hint_menu_open
   }
 
   pub fn open_hint_menu(&mut self, now: Instant) -> bool {
+    let unlocks = self.hint_unlocks();
     if !self.accepts_guesses()
       || !self.mission().is_some_and(|m| {
-        m.hint().is_none() && (m.is_tutorial() || !matches!(m.config().level, Some(Level::Easy)))
+        m.hints_remaining(unlocks) > 0
+          && (m.is_tutorial() || !matches!(m.config().level, Some(Level::Easy)))
       })
     {
       return false;
@@ -949,7 +955,11 @@ impl AppState {
     if !self.hint_menu_open {
       return false;
     }
-    let selected = self.mission.as_mut().is_some_and(|m| m.use_hint(hint, now));
+    let unlocks = self.hint_unlocks();
+    let selected = self
+      .mission
+      .as_mut()
+      .is_some_and(|m| m.use_hint_with(hint, unlocks, now));
     if selected {
       self.close_hint_menu(now);
     }

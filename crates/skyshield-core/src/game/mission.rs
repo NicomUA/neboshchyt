@@ -146,6 +146,26 @@ pub enum Hint {
   Scan,
   Time,
   Shots,
+  DeepScan,
+  Resupply,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HintUnlocks {
+  pub deep_scan: bool,
+  pub resupply: bool,
+  pub veteran_kit: bool,
+}
+
+impl HintUnlocks {
+  pub fn from_achievements(achievements: &crate::achievements::Achievements) -> Self {
+    use crate::achievements::AchievementId;
+    Self {
+      deep_scan: achievements.is_unlocked(AchievementId::TargetsDestroyed100),
+      resupply: achievements.is_unlocked(AchievementId::VictoryStreak10),
+      veteran_kit: achievements.is_unlocked(AchievementId::Victories100),
+    }
+  }
 }
 
 pub struct MissionState {
@@ -162,7 +182,9 @@ pub struct MissionState {
   running_since: Option<Instant>,
   elapsed: Duration,
   tutorial: bool,
-  hint: Option<Hint>,
+  hints_used: Vec<Hint>,
+  deep_scan_active: bool,
+  resupply_refund: usize,
   scanned_target: Option<usize>,
   boost_started: Option<Duration>,
 }
@@ -233,7 +255,9 @@ impl MissionState {
       running_since: None,
       elapsed: Duration::ZERO,
       tutorial: false,
-      hint: None,
+      hints_used: Vec::new(),
+      deep_scan_active: false,
+      resupply_refund: 0,
       scanned_target: None,
       boost_started: None,
     };
@@ -254,37 +278,75 @@ impl MissionState {
   }
 
   pub fn hint(&self) -> Option<Hint> {
-    self.hint
+    self.hints_used.first().copied()
+  }
+
+  pub fn hints_used(&self) -> &[Hint] {
+    &self.hints_used
+  }
+
+  pub fn hints_remaining(&self, unlocks: HintUnlocks) -> usize {
+    let limit: usize = if unlocks.veteran_kit { 2 } else { 1 };
+    limit.saturating_sub(self.hints_used.len())
   }
 
   pub fn hint_available(&self, hint: Hint) -> bool {
-    if self.hint.is_some() || self.phase != Phase::Playing {
+    self.hint_available_with(hint, HintUnlocks::default())
+  }
+
+  pub fn hint_available_with(&self, hint: Hint, unlocks: HintUnlocks) -> bool {
+    if self.hints_remaining(unlocks) == 0
+      || self.hints_used.contains(&hint)
+      || self.phase != Phase::Playing
+    {
       return false;
     }
     if !self.tutorial && matches!(self.config.level, Some(Level::Easy)) {
       return false;
     }
     match hint {
-      Hint::Scan => true,
+      Hint::Scan => !self.deep_scan_active,
       Hint::Time => !self.tutorial && self.config.time_limit.is_some(),
       Hint::Shots => !self.tutorial && self.config.attempt_budget.is_some(),
+      Hint::DeepScan => !self.tutorial && unlocks.deep_scan,
+      Hint::Resupply => {
+        !self.tutorial
+          && unlocks.resupply
+          && self.config.attempt_budget.is_some()
+          && self.attempts_spent > 0
+      }
     }
   }
 
   pub fn use_hint(&mut self, hint: Hint, now: Instant) -> bool {
-    if !self.hint_available(hint) {
+    self.use_hint_with(hint, HintUnlocks::default(), now)
+  }
+
+  pub fn use_hint_with(&mut self, hint: Hint, unlocks: HintUnlocks, now: Instant) -> bool {
+    if !self.hint_available_with(hint, unlocks) {
       return false;
     }
-    self.hint = Some(hint);
-    if hint == Hint::Scan {
-      self.scanned_target = Some(self.target_index);
-      self.boost_started = Some(self.elapsed(now));
+    self.hints_used.push(hint);
+    match hint {
+      Hint::Scan => {
+        self.scanned_target = Some(self.target_index);
+        self.boost_started = Some(self.elapsed(now));
+      }
+      Hint::DeepScan => {
+        self.deep_scan_active = true;
+        self.boost_started = Some(self.elapsed(now));
+      }
+      Hint::Resupply => {
+        self.resupply_refund = self.attempts_spent;
+      }
+      Hint::Time | Hint::Shots => {}
     }
     true
   }
 
   pub fn radar_boosted(&self) -> bool {
-    self.scanned_target == Some(self.target_index) && self.phase == Phase::Playing
+    self.phase == Phase::Playing
+      && (self.deep_scan_active || self.scanned_target == Some(self.target_index))
   }
 
   pub fn boost_started(&self) -> Option<Duration> {
@@ -328,10 +390,11 @@ impl MissionState {
   }
 
   pub fn attempt_budget(&self) -> Option<usize> {
-    self
-      .config
-      .attempt_budget
-      .map(|budget| budget.saturating_add(usize::from(self.hint == Some(Hint::Shots)) * 5))
+    self.config.attempt_budget.map(|budget| {
+      budget
+        .saturating_add(usize::from(self.hints_used.contains(&Hint::Shots)) * 5)
+        .saturating_add(self.resupply_refund)
+    })
   }
 
   pub fn attempts_remaining(&self) -> Option<usize> {
@@ -354,7 +417,7 @@ impl MissionState {
   pub fn time_remaining(&self, now: Instant) -> Option<Duration> {
     self.config.time_limit.map(|limit| {
       limit
-        .saturating_add(if self.hint == Some(Hint::Time) {
+        .saturating_add(if self.hints_used.contains(&Hint::Time) {
           Duration::from_secs(30)
         } else {
           Duration::ZERO
