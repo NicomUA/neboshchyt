@@ -37,15 +37,12 @@ impl SkyShieldApp {
       .flex()
       .flex_col()
       .items_center()
-      .child(
-        div()
-          .absolute()
-          .bottom_0()
-          .left_0()
-          .right_0()
-          .opacity(reveal(0).1)
-          .child(mission_assets::home_city(palette, city_elapsed)),
-      )
+      .child(mission_assets::home_city(
+        palette,
+        city_elapsed,
+        0.0,
+        reveal(0).1,
+      ))
       .child(
         div()
           .opacity(

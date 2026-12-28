@@ -962,12 +962,23 @@ fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
   channel(16) | channel(8) | channel(0)
 }
 
-pub fn splash_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
-  city(palette, CITY_LAYOUT, elapsed, 1.0)
-}
-
-pub fn home_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
-  city(palette, CITY_LAYOUT, elapsed, 1.0)
+pub fn home_city(
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  bottom: f32,
+  opacity: f32,
+) -> AnyElement {
+  div()
+    .absolute()
+    .bottom(px(bottom))
+    .left_0()
+    .right_0()
+    .mx_auto()
+    .w_full()
+    .max_w(px(WIDE_CONTENT_WIDTH))
+    .opacity(opacity)
+    .child(city(palette, CITY_LAYOUT, elapsed, 1.0))
+    .into_any_element()
 }
 
 fn window_bucket_lit(index: usize, window: CityWindow, step: u64) -> bool {
@@ -1170,17 +1181,7 @@ pub fn splash(
     .flex()
     .items_center()
     .justify_center()
-    .child(
-      div()
-        .absolute()
-        .bottom(px(bottom))
-        .left_0()
-        .right_0()
-        .mx_auto()
-        .w_full()
-        .max_w(px(430.0))
-        .child(splash_city(palette, city_elapsed)),
-    )
+    .child(home_city(palette, city_elapsed, bottom, 1.0))
     .child(
       div()
         .relative()
