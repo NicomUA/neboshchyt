@@ -7,9 +7,13 @@ use gpui_kit::component::{
   button::{Button, ButtonCustomVariant, ButtonVariants as _},
 };
 use rust_i18n::t;
-use skyshield_core::game::mission::{Hint, MissionState};
+use skyshield_core::achievements::AchievementId;
+use skyshield_core::game::mission::{Hint, HintUnlocks, MissionState};
 
-icon_assets!(HelpIcons, [Zap, Radar, Clock, Crosshair]);
+icon_assets!(
+  HelpIcons,
+  [Zap, Radar, Clock, Crosshair, RotateCcw, Lock, Shield]
+);
 
 const TRIGGER_GROUP: &str = "hint-trigger";
 const TRIGGER_ICON: f32 = 24.0;
@@ -82,16 +86,20 @@ pub fn trigger(palette: GuiPalette, enabled: bool, focus: &FocusHandle, cx: &gpu
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn panel(
   mission: &MissionState,
+  unlocks: HintUnlocks,
   palette: GuiPalette,
   focus: &FocusHandle,
   cx: &gpui::App,
   mut on_choose: impl FnMut(Hint, Button) -> Button,
+  mut on_locked: impl FnMut(AchievementId, Button) -> Button,
   on_cancel: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>,
 ) -> gpui::AnyElement {
   let mut focused = false;
-  let mut choices = gpui::div().flex().items_stretch().gap(px(8.0));
+  let mut top_row = gpui::div().flex().w_full().items_stretch().gap(px(8.0));
+  let mut bottom_row = gpui::div().flex().w_full().items_stretch().gap(px(8.0));
   for (hint, id, symbol, label, reason) in [
     (
       Hint::Scan,
@@ -114,14 +122,56 @@ pub fn panel(
       t!("play.hint_shots"),
       t!("play.hint_shots_unavailable"),
     ),
+    (
+      Hint::DeepScan,
+      "hint-deep-scan",
+      IconName::Radar,
+      t!("play.hint_deep_scan"),
+      t!("play.hint_deep_scan_unavailable"),
+    ),
+    (
+      Hint::Resupply,
+      "hint-resupply",
+      IconName::RotateCcw,
+      t!("play.hint_resupply"),
+      t!("play.hint_resupply_unavailable"),
+    ),
   ] {
-    let enabled = mission.hint_available(hint);
+    let locked_achievement = match (hint, unlocks.deep_scan, unlocks.resupply) {
+      (Hint::DeepScan, false, _) => Some(AchievementId::TargetsDestroyed100),
+      (Hint::Resupply, _, false) => Some(AchievementId::VictoryStreak10),
+      _ => None,
+    };
+    let locked = locked_achievement.is_some();
+    let enabled = mission.hint_available_with(hint, unlocks);
     let detail = if !enabled && mission.is_tutorial() && hint != Hint::Scan {
       Some(t!("tutorial.hint_unavailable"))
+    } else if !enabled && hint == Hint::DeepScan && !unlocks.deep_scan {
+      Some(t!(
+        "play.hint_deep_scan_locked",
+        name = t!("achievements.targets_destroyed_100.name"),
+        description = t!("achievements.targets_destroyed_100.description")
+      ))
+    } else if !enabled && hint == Hint::Resupply && !unlocks.resupply {
+      Some(t!(
+        "play.hint_resupply_locked",
+        name = t!("achievements.victory_streak_10.name"),
+        description = t!("achievements.victory_streak_10.description")
+      ))
+    } else if !enabled
+      && hint == Hint::Resupply
+      && mission.config().attempt_budget.is_some()
+      && mission.attempts_spent() == 0
+    {
+      Some(t!("play.hint_resupply_unused"))
     } else if !enabled {
       Some(reason)
     } else if hint == Hint::Scan {
       Some(t!("play.hint_scan_effect"))
+    } else if hint == Hint::DeepScan {
+      Some(t!("play.hint_deep_scan_effect"))
+    } else if hint == Hint::Resupply {
+      Some(t!("play.hint_resupply_effect"))
     } else {
       None
     };
@@ -145,7 +195,7 @@ pub fn panel(
       rgb(palette.surface).into()
     };
     let icon = match hint {
-      Hint::Scan => gpui::div()
+      Hint::Scan | Hint::DeepScan => gpui::div()
         .relative()
         .size(px(HINT_ICON))
         .flex()
@@ -207,9 +257,10 @@ pub fn panel(
       .child(icon)
       .children(
         match hint {
-          Hint::Scan => None,
+          Hint::Scan | Hint::Resupply => None,
           Hint::Time => Some("+30"),
           Hint::Shots => Some("+5"),
+          Hint::DeepScan => Some("∞"),
         }
         .map(|value| {
           gpui::div()
@@ -244,10 +295,10 @@ pub fn panel(
       .p(px(8.0))
       .rounded(px(14.0))
       .focus_ring(false)
-      .when(enabled, |button| button.cursor_pointer())
+      .when(enabled || locked, |button| button.cursor_pointer())
       .accessibility_label(name.clone())
       .tooltip(name)
-      .disabled(!enabled)
+      .disabled(!enabled && !locked)
       .child(
         gpui::div()
           .relative()
@@ -269,6 +320,15 @@ pub fn panel(
             })
           })
           .child(icon)
+          .when(locked, |tile| {
+            tile.child(
+              gpui::div()
+                .absolute()
+                .top(px(6.0))
+                .right(px(6.0))
+                .child(self::icon(IconName::Lock, 16.0).text_color(rgb(palette.muted))),
+            )
+          })
           .child(
             gpui::div()
               .max_w_full()
@@ -285,8 +345,23 @@ pub fn panel(
       button = button.track_focus(focus);
       focused = true;
     }
-    choices = choices.child(on_choose(hint, button));
+    let tile = if let Some(achievement_id) = locked_achievement {
+      on_locked(achievement_id, button)
+    } else {
+      on_choose(hint, button)
+    };
+    match hint {
+      Hint::Scan | Hint::Time | Hint::Shots => top_row = top_row.child(tile),
+      Hint::DeepScan | Hint::Resupply => bottom_row = bottom_row.child(tile),
+    }
   }
+  let choices = gpui::div()
+    .flex()
+    .flex_col()
+    .w_full()
+    .gap(px(8.0))
+    .child(top_row)
+    .child(bottom_row);
 
   gpui::div()
     .id("hint-menu-scroll")
@@ -316,18 +391,144 @@ pub fn panel(
         .bg(rgb(palette.surface))
         .child(
           gpui::div()
-            .font_family("Neboshchyt Pixel")
-            .text_size(px(23.0))
-            .text_color(rgb(palette.accent))
-            .child(t!("play.hint_title").to_string()),
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+              gpui::div()
+                .font_family("Neboshchyt Pixel")
+                .text_size(px(23.0))
+                .text_color(rgb(palette.accent))
+                .child(t!("play.hint_title").to_string()),
+            )
+            .when(unlocks.veteran_kit, |header| {
+              header.child(
+                gpui::div()
+                  .px(px(8.0))
+                  .py(px(2.0))
+                  .rounded(px(8.0))
+                  .bg(rgba(accent_soft(palette.accent)))
+                  .border_1()
+                  .border_color(rgba(border_strong(palette.accent)))
+                  .text_size(px(12.0))
+                  .font_weight(FontWeight::BOLD)
+                  .text_color(rgb(palette.accent))
+                  .child(format!("{}/2", mission.hints_remaining(unlocks))),
+              )
+            }),
         )
-        .child(
-          gpui::div()
-            .id("hint-choices-scroll")
+        .child(gpui::div().w_full().child(choices))
+        .child({
+          let kit_label = t!("play.hint_veteran_kit");
+          let kit_detail = if unlocks.veteran_kit {
+            t!("play.hint_veteran_kit_effect")
+          } else {
+            t!(
+              "play.hint_veteran_kit_locked",
+              name = t!("achievements.victories_100.name"),
+              description = t!("achievements.victories_100.description")
+            )
+          };
+          let kit_color = if unlocks.veteran_kit {
+            palette.accent
+          } else {
+            palette.muted
+          };
+          let kit_border: gpui::Hsla = if unlocks.veteran_kit {
+            rgba(border_strong(palette.accent)).into()
+          } else {
+            rgba(border_strong(palette.muted)).into()
+          };
+          let kit_fill: gpui::Hsla = if unlocks.veteran_kit {
+            rgba(accent_soft(palette.accent)).into()
+          } else {
+            rgb(palette.surface).into()
+          };
+          let kit_btn = Button::new("hint-veteran-kit")
+            .custom(
+              ButtonCustomVariant::new(cx)
+                .color(transparent())
+                .hover(transparent())
+                .active(transparent()),
+            )
             .w_full()
-            .overflow_x_scroll()
-            .child(choices),
-        )
+            .h_auto()
+            .min_h(px(44.0))
+            .p(px(0.0))
+            .rounded(px(14.0))
+            .focus_ring(false)
+            .when(!unlocks.veteran_kit, |button| button.cursor_pointer())
+            .disabled(unlocks.veteran_kit)
+            .child(
+              gpui::div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(10.0))
+                .rounded(px(14.0))
+                .bg(kit_fill)
+                .border_1()
+                .border_color(kit_border)
+                .child(
+                  gpui::div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(self::icon(IconName::Shield, 20.0).text_color(rgb(kit_color)))
+                    .child(
+                      gpui::div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                          gpui::div()
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(kit_color))
+                            .child(kit_label),
+                        )
+                        .when(unlocks.veteran_kit, |col| {
+                          col.child(
+                            gpui::div()
+                              .text_size(px(11.0))
+                              .text_color(rgb(palette.muted))
+                              .child(kit_detail),
+                          )
+                        }),
+                    ),
+                )
+                .when(!unlocks.veteran_kit, |row| {
+                  row.child(
+                    gpui::div()
+                      .flex_none()
+                      .child(self::icon(IconName::Lock, 16.0).text_color(rgb(palette.muted))),
+                  )
+                })
+                .when(unlocks.veteran_kit, |row| {
+                  row.child(
+                    gpui::div()
+                      .flex_none()
+                      .px(px(8.0))
+                      .py(px(2.0))
+                      .rounded(px(8.0))
+                      .bg(rgb(palette.surface))
+                      .text_size(px(11.0))
+                      .font_weight(FontWeight::BOLD)
+                      .text_color(rgb(palette.accent))
+                      .child(format!("{}/2", mission.hints_remaining(unlocks))),
+                  )
+                }),
+            );
+          if !unlocks.veteran_kit {
+            on_locked(AchievementId::Victories100, kit_btn)
+          } else {
+            kit_btn
+          }
+        })
         .child(on_cancel(
           action_button(
             "hint-cancel",

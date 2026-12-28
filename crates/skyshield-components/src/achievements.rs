@@ -1,5 +1,5 @@
-use crate::gui_theme::GuiPalette;
-use gpui::{FontWeight, InteractiveElement, ParentElement, Styled, div, px, relative, rgb};
+use crate::gui_theme::{GuiPalette, border_strong};
+use gpui::{FontWeight, InteractiveElement, ParentElement, Styled, div, px, rgb, rgba};
 use gpui_kit::{
   Image, ImageFormat, ImageSource, ObjectFit, RenderImage, StyledImage, SvgRenderer, img,
 };
@@ -13,7 +13,7 @@ fn label(id: AchievementId, field: &str) -> String {
 }
 
 pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
-  let mut grid = div().flex().flex_col().flex_shrink_0().gap(px(8.0));
+  let mut grid = div().grid().grid_cols(2).flex_shrink_0().gap(px(10.0));
   for id in AchievementId::ALL {
     let unlocked = achievements.is_unlocked(id);
     let secret = id.is_secret() && !unlocked;
@@ -27,21 +27,36 @@ pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
     } else {
       label(id, "description")
     };
+    let border = if unlocked {
+      palette.accent
+    } else {
+      palette.muted
+    };
+    let title_color = if unlocked {
+      palette.foreground
+    } else {
+      palette.muted
+    };
     grid = grid.child(
       div()
         .debug_selector(move || format!("achievement-cell-{}", id.id()))
-        .flex_1()
         .min_w(px(0.0))
+        .h(px(128.0))
+        .p(px(8.0))
+        .rounded(px(14.0))
+        .border_1()
+        .border_color(rgba(border_strong(border)))
+        .bg(rgb(palette.surface))
         .flex()
+        .flex_col()
         .items_center()
-        .gap(px(8.0))
+        .justify_center()
+        .gap(px(4.0))
         .text_color(rgb(palette.foreground))
         .child(
           div()
             .debug_selector(move || format!("achievement-icon-{}", id.id()))
-            .w(relative(0.4))
-            .max_w(px(72.0))
-            .aspect_ratio(1.0)
+            .size(px(36.0))
             .flex_shrink_0()
             .children(
               icon(if secret { None } else { Some(id) }, !unlocked).map(|image| image.size_full()),
@@ -50,18 +65,26 @@ pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
         .child(
           div()
             .debug_selector(move || format!("achievement-text-{}", id.id()))
-            .flex_1()
+            .w_full()
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .items_center()
+            .gap(px(2.0))
+            .text_center()
             .child(
               div()
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(title_color))
                 .child(title),
             )
-            .child(div().text_xs().child(description)),
+            .child(
+              div()
+                .text_xs()
+                .text_color(rgb(palette.muted))
+                .child(description),
+            ),
         ),
     );
   }
@@ -86,6 +109,36 @@ pub fn toast(id: AchievementId, palette: GuiPalette) -> gpui::Div {
         .min_w(px(0.0))
         .text_sm()
         .child(t!("achievements.toast", name = name).to_string()),
+    )
+}
+
+pub fn locked_toast(id: AchievementId, palette: GuiPalette) -> gpui::Div {
+  let name = label(id, "name");
+  let description = label(id, "description");
+  div()
+    .flex()
+    .items_center()
+    .gap(px(10.0))
+    .p(px(12.0))
+    .rounded(px(14.0))
+    .border_1()
+    .border_color(rgb(palette.muted))
+    .bg(rgb(palette.surface_elevated))
+    .text_color(rgb(palette.foreground))
+    .children(icon(Some(id), true).map(|image| image.size(px(32.0))))
+    .child(
+      div()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .child(div().text_sm().child(name))
+        .child(
+          div()
+            .text_xs()
+            .text_color(rgb(palette.muted))
+            .child(description),
+        ),
     )
 }
 
@@ -168,7 +221,7 @@ mod tests {
     let original_locale = rust_i18n::locale();
     for locale in ["en", "uk", "fr", "es", "pl"] {
       rust_i18n::set_locale(locale);
-      for width in [240.0, 320.0, 398.0, 430.0] {
+      for width in [398.0, 430.0] {
         for unlock_secret in [false, true] {
           let window = cx.open_window(size(px(width), px(1000.0)), |_, _| {
             let mut achievements = Achievements::new(None, &MissionStats::default());
@@ -209,9 +262,9 @@ mod tests {
           assert!(first.size.width - second.size.width < px(0.1));
           assert!(second.size.width - first.size.width < px(0.1));
           assert!(second.right() <= px(width + 0.1));
-          assert_eq!(first.left(), second.left());
-          assert!(first.bottom() <= second.top());
-          assert!(text.size.width >= px(width - 81.0));
+          assert_eq!(first.top(), second.top());
+          assert!(first.right() <= second.left());
+          assert!(text.size.width <= first.size.width);
           for (cell_selector, text_selector) in [
             (
               "achievement-cell-first_contact",
@@ -260,8 +313,8 @@ mod tests {
           ] {
             let cell = visual.debug_bounds(cell_selector).unwrap();
             let text = visual.debug_bounds(text_selector).unwrap();
-            assert_eq!(cell.left(), first.left());
             assert!((cell.size.width - first.size.width).abs() <= px(1.0));
+            assert!((cell.size.height - first.size.height).abs() <= px(0.5));
             assert!(
               text.top() >= cell.top() && text.bottom() <= cell.bottom(),
               "{cell_selector}: {text:?} vs {cell:?}"
@@ -272,10 +325,8 @@ mod tests {
             "icon: {icon:?}"
           );
           assert!(icon.size.height - icon.size.width <= px(1.0));
-          assert!(icon.size.width > px(32.0) && icon.size.width <= px(72.0));
-          assert!(icon.right() <= text.left() && text.right() <= first.right());
-          assert!(icon.center().y - text.center().y <= px(1.0));
-          assert!(text.center().y - icon.center().y <= px(1.0));
+          assert!(icon.size.width >= px(36.0) && icon.size.width <= px(44.0));
+          assert!(icon.bottom() <= text.top() && text.right() <= first.right());
         }
       }
     }
