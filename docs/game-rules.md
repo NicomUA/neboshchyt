@@ -27,7 +27,7 @@ Guess every target to win. Attempts are shared; each valid guess costs one, incl
 
 A miss reports higher or lower and narrows the active-range indicator. A hit advances after feedback and resets per-target history and range. A final hit wins even on the last attempt; otherwise exhausting attempts or the time limit loses.
 
-Non-Training desktop and mobile missions allow one hint per mission: Scan marks the active target's zone in one of five balanced radar sectors, +30 seconds extends a timed mission, or +5 shots extends a limited attempt budget. Scan is unavailable when the original range has fewer than 10 numbers. Hints pause the mission while the menu is open; ordinary Training has no hint button. The tutorial offers Scan only. CLI has no hint menu.
+Non-Training desktop and mobile missions allow one hint per mission: Scan displays the target's numeric range as text from one of five balanced partitions of the original mission range (no radar wedge or angle remapping), +30 seconds extends a timed mission, or +5 shots extends a limited attempt budget. Scan is unavailable when the original range has fewer than 10 numbers. Hints pause the mission while the menu is open; ordinary Training has no hint button. The tutorial offers Scan only. CLI has no hint menu.
 
 | Input                             | Result                           | Costs an attempt                          |
 | --------------------------------- | -------------------------------- | ----------------------------------------- |

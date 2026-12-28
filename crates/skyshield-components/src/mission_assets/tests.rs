@@ -30,6 +30,68 @@ fn flying_brand_ends_at_home_logo_center() {
 }
 
 #[test]
+fn target_zones_split_inclusive_ranges_evenly_from_the_center() {
+  assert_eq!(
+    (1..=10).map(|n| target_zone(1, 10, n)).collect::<Vec<_>>(),
+    vec![0, 0, 0, 1, 1, 1, 2, 2, 3, 3]
+  );
+  assert_eq!(
+    (20..=24)
+      .map(|n| target_zone(20, 24, n))
+      .collect::<Vec<_>>(),
+    vec![0, 0, 1, 2, 3]
+  );
+  assert_eq!(
+    (5..=6).map(|n| target_zone(5, 6, n)).collect::<Vec<_>>(),
+    vec![0, 1]
+  );
+  assert_eq!(target_zone(255, 255, 255), 0);
+  assert_eq!(target_zone(0, 255, 255), 3);
+}
+
+#[test]
+fn active_target_visible_pixels_stay_in_their_zone_after_misses() {
+  // Farthest outer pixel corner across all active and damage PNGs, normalized by 64px.
+  let visible_radius_factor = 1576.0_f32.sqrt() / 64.0;
+  for size in [1.0, 10.0, 50.0, 100.0, 220.0, 340.0, 398.0] {
+    let previous_size = (size / 16.0 - size * TARGET_APPROACH * 0.5 - 2.0_f32.min(size * 0.015))
+      .max(0.0)
+      * std::f32::consts::SQRT_2;
+    assert!((active_target_size(size) - previous_size * 1.14).abs() < 0.001);
+    let visible_radius = active_target_size(size) * visible_radius_factor;
+    for zone in 0..4 {
+      for attempts in 0..=20 {
+        let approach = attempts.min(8) as f32 * size * TARGET_APPROACH / 8.0;
+        let radius = active_target_radius(zone, size, approach);
+        let inner_clearance = radius - visible_radius - size * zone as f32 / 8.0;
+        let outer_clearance = size * (zone + 1) as f32 / 8.0 - radius - visible_radius;
+        assert!(
+          inner_clearance >= 0.0,
+          "size {size}, zone {zone}, attempts {attempts}: inner clearance {inner_clearance}"
+        );
+        assert!(
+          outer_clearance >= 0.0,
+          "size {size}, zone {zone}, attempts {attempts}: outer clearance {outer_clearance}"
+        );
+      }
+    }
+  }
+}
+
+#[test]
+fn active_target_is_drawn_after_all_inactive_targets() {
+  assert_eq!(
+    target_draw_order(4, 1).collect::<Vec<_>>(),
+    vec![0, 2, 3, 1]
+  );
+  assert_eq!(target_draw_order(1, 0).collect::<Vec<_>>(), vec![0]);
+  assert_eq!(
+    target_draw_order(0, 0).collect::<Vec<_>>(),
+    Vec::<usize>::new()
+  );
+}
+
+#[test]
 fn sweep_lights_targets_under_beam_and_fades_behind_it() {
   assert_eq!(sweep_target_opacity(0.0, 0.0), 1.0);
   assert_eq!(sweep_target_opacity(SWEEP_WIDTH * 0.5, 0.0), 1.0);
@@ -65,18 +127,6 @@ fn only_the_active_target_is_drawn_while_the_sweep_masks_targets() {
   assert_eq!(radar_target_opacity(true, false, true, 3.0, 0.0), 0.0);
   assert_eq!(radar_target_opacity(true, true, true, 3.0, 0.0), 1.0);
   assert_eq!(radar_target_opacity(false, false, false, 3.0, 0.0), 1.0);
-}
-
-#[test]
-fn scanned_target_stays_inside_its_sector_as_it_moves() {
-  let sector_width = std::f32::consts::TAU / 5.0;
-  for zone in 0..5 {
-    let start = -std::f32::consts::FRAC_PI_2 + zone as f32 * sector_width;
-    for step in -100..=100 {
-      let angle = scanned_target_angle(zone, step as f32 * 0.37);
-      assert!(angle > start && angle < start + sector_width);
-    }
-  }
 }
 
 #[test]
