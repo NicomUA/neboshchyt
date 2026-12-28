@@ -197,7 +197,7 @@ fn typed_guess_outside_choices_is_accepted() {
 }
 
 #[test]
-fn invalid_input_and_hint_key_do_not_consume_attempts() {
+fn unsupported_input_keys_do_not_consume_attempts() {
   let mut screen = playing(MissionConfig::preset(Level::Medium));
   let mut stats = MissionStats::default();
   test_key(&mut screen, &mut stats, KeyCode::Char('x'));

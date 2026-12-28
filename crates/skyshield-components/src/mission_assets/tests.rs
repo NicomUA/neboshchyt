@@ -92,6 +92,22 @@ fn active_target_is_drawn_after_all_inactive_targets() {
 }
 
 #[test]
+fn pulse_repeats_and_lights_only_targets_it_crosses() {
+  assert_eq!(pulse_radius(0.0), pulse_radius(PULSE_PERIOD));
+  assert!((pulse_radius(PULSE_PERIOD - 0.001) - (PULSE_LIMIT + PULSE_TRAIL)).abs() < 0.001);
+  assert_eq!(pulse_target_opacity(0.25, 0.1), 0.0);
+  assert_eq!(pulse_target_opacity(0.25, 0.25), 1.0);
+  assert!((pulse_target_opacity(0.25, 0.25 + PULSE_TRAIL * 0.5) - 0.5).abs() < 1e-5);
+  assert_eq!(pulse_target_opacity(0.25, 0.25 + PULSE_TRAIL + 0.001), 0.0);
+  assert_eq!(pulse_target_opacity(PULSE_LIMIT, PULSE_LIMIT), 1.0);
+  assert!((pulse_target_opacity(PULSE_LIMIT, PULSE_LIMIT + PULSE_TRAIL * 0.5) - 0.5).abs() < 1e-5);
+  assert_eq!(
+    pulse_target_opacity(PULSE_LIMIT, pulse_radius(PULSE_PERIOD)),
+    0.0
+  );
+}
+
+#[test]
 fn sweep_lights_targets_under_beam_and_fades_behind_it() {
   assert_eq!(sweep_target_opacity(0.0, 0.0), 1.0);
   assert_eq!(sweep_target_opacity(SWEEP_WIDTH * 0.5, 0.0), 1.0);

@@ -1,8 +1,15 @@
 use super::*;
 use skyshield_components::controls::button::{BackButtonVariant, back_button};
 use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
+use skyshield_components::mission_help;
 
 impl MobileSkyShield {
+  pub(super) fn close_hint_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    self.app.close_hint_menu(Instant::now());
+    self.hint_trigger_focus.focus(window, cx);
+    cx.notify();
+  }
+
   pub(super) fn render_playing(
     &self,
     (width, height): (f32, f32),
@@ -13,6 +20,34 @@ impl MobileSkyShield {
     let Some(mission) = self.app.mission() else {
       return div().into_any_element();
     };
+    if self.app.hint_menu_open() {
+      return self.render_hint_menu(palette, cx);
+    }
+    let hint_visible =
+      mission.is_tutorial() || !matches!(mission.config().level, Some(Level::Easy));
+    let hint_enabled = mission.hint().is_none() && self.app.accepts_guesses();
+    if !hint_visible {
+      *self.hint_bounds.borrow_mut() = None;
+    }
+    let hint_bounds = self.hint_bounds.clone();
+    let hint_button = mission_help::trigger(palette, hint_enabled, &self.hint_trigger_focus, cx)
+      .on_click(cx.listener(|this, _, window, cx| {
+        if this.app.open_hint_menu(Instant::now()) {
+          this.hint_menu_focus.focus(window, cx);
+          cx.notify();
+        }
+      }))
+      .into_any_element();
+    let hint_button = div()
+      .absolute()
+      .top_0()
+      .right_0()
+      .size(px(44.0))
+      .child(hint_button)
+      .on_children_prepainted(move |children, _, _| {
+        *hint_bounds.borrow_mut() = children.first().copied();
+      })
+      .into_any_element();
     let state = mission.round();
     let progress = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
@@ -38,27 +73,39 @@ impl MobileSkyShield {
     let movement_time = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
     } else {
-      Some(mission.elapsed(Instant::now()).as_secs_f32())
+      self
+        .app
+        .radar_elapsed(Instant::now())
+        .map(|elapsed| elapsed.as_secs_f32())
     };
     let compact = height < 760.0;
     let gap = if compact { 8.0 } else { CONTENT_GAP };
     let button_height = if compact { 44.0 } else { 52.0 };
     let wide = mission_assets::wide_layout(width, height);
     let radar_size = self.playing_radar_slot((width, height)).2;
-    let radar = self.track_bounds(
-      div()
-        .size(px(radar_size))
-        .child(mission_assets::radar(
-          mission,
-          radar_size,
-          palette,
-          movement_time,
-          fx,
-          progress,
-        ))
-        .into_any_element(),
-      self.radar_bounds.clone(),
-    );
+    let radar = div()
+      .relative()
+      .w_full()
+      .flex()
+      .justify_center()
+      .child(
+        self.track_bounds(
+          div()
+            .relative()
+            .size(px(radar_size))
+            .child(mission_assets::radar(
+              mission,
+              radar_size,
+              palette,
+              movement_time,
+              fx,
+              progress,
+            ))
+            .into_any_element(),
+          self.radar_bounds.clone(),
+        ),
+      )
+      .children(hint_visible.then_some(hint_button));
     let countdown_bounds = self.countdown_bounds.clone();
     let attempts = self.track_bounds(
       mission_assets::attempt_meter(mission, palette, move |bounds| {
@@ -140,7 +187,7 @@ impl MobileSkyShield {
       let result_progress = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
         .then(|| self.app.result_progress())
         .flatten();
-      if !mission.is_tutorial() {
+      if !mission.is_tutorial() || self.app.tutorial_step().is_none() {
         match mission.phase() {
           Phase::Finished(Outcome::Won) => {
             page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
@@ -167,6 +214,26 @@ impl MobileSkyShield {
         })
         .into_any_element(),
     }
+  }
+
+  fn render_hint_menu(&self, palette: GuiPalette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    let Some(mission) = self.app.mission() else {
+      return div().into_any_element();
+    };
+    mission_help::panel(
+      mission,
+      palette,
+      &self.hint_menu_focus,
+      cx,
+      |hint, button| {
+        button.on_click(cx.listener(move |this, _, window, cx| {
+          if this.app.choose_hint(hint, Instant::now()) {
+            this.hint_trigger_focus.focus(window, cx);
+            cx.notify();
+          }
+        }))
+      },
+    )
   }
 
   pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {
@@ -228,6 +295,10 @@ impl MobileSkyShield {
     let won = state.won();
     *self.candidate_numbers.borrow_mut() = buttons.to_vec();
     let mut grid = div().w_full().grid().grid_cols(5).gap(px(8.0));
+    let focus_number = buttons
+      .iter()
+      .copied()
+      .find(|number| self.app.accepts_number(*number));
     for &number in buttons {
       let is_winner = won && number == state.secret;
       let disabled = !self.app.accepts_number(number);
@@ -238,7 +309,15 @@ impl MobileSkyShield {
           .winner(is_winner)
           .disabled(disabled)
           .hoverable(false),
-      );
+      )
+      .when(!disabled, |button| {
+        button
+          .tab_stop(true)
+          .focus_visible(|style| style.border_color(rgb(palette.foreground)))
+      })
+      .when(focus_number == Some(number), |button| {
+        button.track_focus(&self.hint_menu_focus)
+      });
 
       let btn = if is_winner || disabled {
         btn

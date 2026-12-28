@@ -3,6 +3,7 @@ use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use super::*;
 use skyshield_components::controls::button::{BackButtonVariant, back_button};
 use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
+use skyshield_components::mission_help;
 
 impl SkyShieldApp {
   pub(super) fn render_playing(
@@ -15,6 +16,34 @@ impl SkyShieldApp {
     let Some(mission) = self.app.mission() else {
       return div().into_any_element();
     };
+    if self.app.hint_menu_open() {
+      return self.render_hint_menu(palette, cx);
+    }
+    let hint_visible =
+      mission.is_tutorial() || !matches!(mission.config().level, Some(Level::Easy));
+    let hint_enabled = mission.hint().is_none() && self.app.accepts_guesses();
+    if !hint_visible {
+      *self.hint_bounds.borrow_mut() = None;
+    }
+    let hint_bounds = self.hint_bounds.clone();
+    let hint_button = mission_help::trigger(palette, hint_enabled, &self.hint_trigger_focus, cx)
+      .on_click(cx.listener(|this, _, window, cx| {
+        if this.app.open_hint_menu(Instant::now()) {
+          window.focus(&this.hint_menu_focus, cx);
+          cx.notify();
+        }
+      }))
+      .into_any_element();
+    let hint_button = div()
+      .absolute()
+      .top_0()
+      .right_0()
+      .size(px(44.0))
+      .child(hint_button)
+      .on_children_prepainted(move |children, _, _| {
+        *hint_bounds.borrow_mut() = children.first().copied();
+      })
+      .into_any_element();
     let state = mission.round();
     let progress = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
@@ -40,7 +69,10 @@ impl SkyShieldApp {
     let movement_time = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
     } else {
-      Some(mission.elapsed(Instant::now()).as_secs_f32())
+      self
+        .app
+        .radar_elapsed(Instant::now())
+        .map(|elapsed| elapsed.as_secs_f32())
     };
     let wide = mission_assets::wide_layout(width, height);
     let radar_size = self.playing_radar_slot((width, height)).2;
@@ -60,22 +92,29 @@ impl SkyShieldApp {
       self.candidates_bounds.clone(),
     );
 
-    let radar = div().w_full().flex().justify_center().child(
-      self.track_bounds(
-        div()
-          .size(px(radar_size))
-          .child(mission_assets::radar(
-            mission,
-            radar_size,
-            palette,
-            movement_time,
-            fx,
-            progress,
-          ))
-          .into_any_element(),
-        self.radar_bounds.clone(),
-      ),
-    );
+    let radar = div()
+      .relative()
+      .w_full()
+      .flex()
+      .justify_center()
+      .child(
+        self.track_bounds(
+          div()
+            .relative()
+            .size(px(radar_size))
+            .child(mission_assets::radar(
+              mission,
+              radar_size,
+              palette,
+              movement_time,
+              fx,
+              progress,
+            ))
+            .into_any_element(),
+          self.radar_bounds.clone(),
+        ),
+      )
+      .children(hint_visible.then_some(hint_button));
     let content = if wide {
       div()
         .w_full()
@@ -148,7 +187,7 @@ impl SkyShieldApp {
       let result_progress = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
         .then(|| self.app.result_progress())
         .flatten();
-      if !mission.is_tutorial() {
+      if !mission.is_tutorial() || self.app.tutorial_step().is_none() {
         match mission.phase() {
           Phase::Finished(Outcome::Won) => {
             page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
@@ -175,6 +214,26 @@ impl SkyShieldApp {
         })
         .into_any_element(),
     }
+  }
+
+  fn render_hint_menu(&self, palette: GuiPalette, cx: &mut Context<Self>) -> AnyElement {
+    let Some(mission) = self.app.mission() else {
+      return div().into_any_element();
+    };
+    mission_help::panel(
+      mission,
+      palette,
+      &self.hint_menu_focus,
+      cx,
+      |hint, button| {
+        button.on_click(cx.listener(move |this, _, window, cx| {
+          if this.app.choose_hint(hint, Instant::now()) {
+            window.focus(&this.focus_handle, cx);
+            cx.notify();
+          }
+        }))
+      },
+    )
   }
 
   pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {

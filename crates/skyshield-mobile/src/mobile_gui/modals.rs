@@ -169,7 +169,8 @@ impl MobileSkyShield {
 
   pub(super) fn tutorial_target_bounds(&self) -> Option<Bounds<Pixels>> {
     match self.app.tutorial_step()? {
-      TutorialStep::Objective | TutorialStep::Completed => None,
+      TutorialStep::Objective | TutorialStep::Completed | TutorialStep::Independent => None,
+      TutorialStep::Scan => *self.hint_bounds.borrow(),
       TutorialStep::Radar => *self.radar_bounds.borrow(),
       TutorialStep::Attempts => *self.attempt_bounds.borrow(),
       TutorialStep::Countdown => *self.countdown_bounds.borrow(),

@@ -3,8 +3,8 @@
 
 use crate::audio::{Audio, Availability, AvailabilityWatch, Cue};
 use crate::game::mission::{
-  Feedback, MissionConfig, MissionLimits, MissionState, MissionStats, Movement, Outcome, Phase,
-  mission_stats_path,
+  Feedback, Hint, MissionConfig, MissionLimits, MissionState, MissionStats, Movement, Outcome,
+  Phase, mission_stats_path,
 };
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, Level, Step,
@@ -274,9 +274,9 @@ enum PendingStart {
 fn tutorial_config() -> MissionConfig {
   MissionConfig {
     level: Some(Level::Easy),
-    min: Level::Easy.min(),
-    max: Level::Easy.max(),
-    target_count: 1,
+    min: 1,
+    max: 30,
+    target_count: 2,
     attempt_budget: None,
     movement: Movement::Still,
     time_limit: Some(Duration::from_secs(600)),
@@ -330,6 +330,7 @@ pub struct AppState {
   audio_active: bool,
   suspended: bool,
   mission_overlay_active: bool,
+  hint_menu_open: bool,
   mission_shown: bool,
   haptic: Option<fn(Haptic)>,
   tutorial_offer: Option<PendingStart>,
@@ -388,6 +389,7 @@ impl AppState {
       audio_active: false,
       suspended: false,
       mission_overlay_active: false,
+      hint_menu_open: false,
       mission_shown: false,
       haptic: None,
       tutorial_offer: None,
@@ -543,6 +545,7 @@ impl AppState {
     self.abandon_mission(Instant::now());
     self.guess_effect = None;
     self.mission = Some(mission);
+    self.hint_menu_open = false;
     self.hit_paused_at = None;
     self.mission_shown = false;
     self.begin_transition(Screen::Playing, animate);
@@ -550,7 +553,11 @@ impl AppState {
 
   pub fn replay(&mut self) {
     if let Some(mission) = &self.mission {
-      self.start_mission(mission.config(), true);
+      if mission.is_tutorial() {
+        self.start_tutorial(true);
+      } else {
+        self.start_mission(mission.config(), true);
+      }
     }
   }
 
@@ -561,6 +568,7 @@ impl AppState {
       Screen::Settings => self.pause_mission(now),
       _ => {
         self.abandon_mission(now);
+        self.hint_menu_open = false;
         self.tutorial_step = None;
       }
     }
@@ -609,6 +617,14 @@ impl AppState {
     };
     let phase = mission.phase();
     update(mission);
+    if mission.is_tutorial()
+      && matches!(
+        mission.phase(),
+        Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired)
+      )
+    {
+      self.tutorial_step = None;
+    }
     self.achievements.observe_mission(mission);
     if phase != mission.phase() {
       self.phase_started = now;
@@ -649,7 +665,13 @@ impl AppState {
         _ => {}
       }
     });
-    if self.tutorial_step == Some(TutorialStep::Destroy) && self.outcome() == Some(Outcome::Won) {
+    if self.tutorial_step == Some(TutorialStep::Destroy)
+      && self.mission().is_some_and(|m| m.target_index() == 1)
+    {
+      self.tutorial_step = Some(TutorialStep::Independent);
+    }
+    if self.tutorial_step == Some(TutorialStep::Independent) && self.outcome() == Some(Outcome::Won)
+    {
       self.tutorial_step = Some(TutorialStep::Completed);
       self.settings.tutorial_completed = true;
       self.persist_settings();
@@ -672,6 +694,7 @@ impl AppState {
 
   pub fn mark_playing_frame(&mut self, now: Instant) {
     if !self.mission_overlay_active
+      && !self.hint_menu_open
       && matches!(self.screen, Screen::Playing)
       && self.transition.is_none()
     {
@@ -705,6 +728,7 @@ impl AppState {
 
   fn on_mission_screen(&self) -> bool {
     !self.suspended
+      && !self.hint_menu_open
       && !self.mission_overlay_active
       && matches!(self.screen, Screen::Playing)
       && self.transition.is_none()
@@ -721,9 +745,20 @@ impl AppState {
   pub fn accepts_number(&self, number: u8) -> bool {
     self.accepts_guesses()
       && match self.tutorial_step {
+        Some(TutorialStep::Scan) => false,
         Some(TutorialStep::Destroy) => self.mission().is_some_and(|m| m.round().secret == number),
         _ => true,
       }
+  }
+
+  pub fn radar_elapsed(&self, now: Instant) -> Option<Duration> {
+    let mission = self.mission()?;
+    // Demonstrate the sweep during tutorial explanations without spending mission time.
+    if self.on_mission_screen() && !self.tutorial_allows_play() {
+      Some(now.saturating_duration_since(self.phase_started))
+    } else {
+      Some(mission.elapsed(now))
+    }
   }
 
   pub fn mission_needs_frame(&self) -> bool {
@@ -778,7 +813,9 @@ impl AppState {
     if !round.current_buttons().contains(&number) {
       return None;
     }
-    if self.tutorial_step == Some(TutorialStep::Destroy) && number != round.secret {
+    if self.tutorial_step == Some(TutorialStep::Scan)
+      || (self.tutorial_step == Some(TutorialStep::Destroy) && number != round.secret)
+    {
       return None;
     }
     let range = range_positions(round);
@@ -878,6 +915,50 @@ impl AppState {
   pub fn set_appearance(&mut self, appearance: AppearancePref) {
     self.settings.appearance = appearance;
     self.persist_settings();
+  }
+
+  pub fn hint_menu_open(&self) -> bool {
+    self.hint_menu_open
+  }
+
+  pub fn open_hint_menu(&mut self, now: Instant) -> bool {
+    if !self.accepts_guesses()
+      || !self.mission().is_some_and(|m| {
+        m.hint().is_none() && (m.is_tutorial() || !matches!(m.config().level, Some(Level::Easy)))
+      })
+    {
+      return false;
+    }
+    self.pause_mission(now);
+    if !self.mission().is_some_and(|m| m.phase() == Phase::Playing) {
+      return false;
+    }
+    self.hint_menu_open = true;
+    true
+  }
+
+  pub fn close_hint_menu(&mut self, now: Instant) {
+    if !self.hint_menu_open {
+      return;
+    }
+    self.hint_menu_open = false;
+    if self.on_mission_screen() && self.mission_shown && self.tutorial_allows_play() {
+      self.activate_mission(now);
+    }
+  }
+
+  pub fn choose_hint(&mut self, hint: Hint, now: Instant) -> bool {
+    if !self.hint_menu_open {
+      return false;
+    }
+    let selected = self.mission.as_mut().is_some_and(|m| m.use_hint(hint, now));
+    if selected {
+      if self.tutorial_step == Some(TutorialStep::Scan) && hint == Hint::Scan {
+        self.tutorial_step = Some(TutorialStep::Destroy);
+      }
+      self.close_hint_menu(now);
+    }
+    selected
   }
 
   /// Pauses the mission while a frontend-owned screen covers it.
@@ -1027,8 +1108,7 @@ impl Drop for AppState {
 
 pub fn mission_attempts(mission: &MissionState) -> String {
   let limit = mission
-    .config()
-    .attempt_budget
+    .attempt_budget()
     .map_or_else(|| "∞".into(), |n| n.to_string());
   format!("{} / {limit}", mission.attempts_spent())
 }

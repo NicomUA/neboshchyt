@@ -199,6 +199,24 @@ fn sweep_target_opacity(angle: f32, motion: f32) -> f32 {
   }
 }
 
+const PULSE_PERIOD: f32 = 2.0;
+const PULSE_TRAIL: f32 = 0.16;
+const PULSE_LIMIT: f32 = 0.48;
+const PULSE_STEPS: usize = 12;
+
+fn pulse_radius(time: f32) -> f32 {
+  (time / PULSE_PERIOD).rem_euclid(1.0) * (PULSE_LIMIT + PULSE_TRAIL)
+}
+
+fn pulse_target_opacity(radius: f32, pulse: f32) -> f32 {
+  let behind = pulse - radius;
+  if (0.0..PULSE_TRAIL).contains(&behind) {
+    1.0 - behind / PULSE_TRAIL
+  } else {
+    0.0
+  }
+}
+
 fn targets_masked(phase: Phase, movement_time: Option<f32>) -> bool {
   movement_time.is_some()
     && !matches!(
@@ -294,6 +312,11 @@ pub fn radar(
   let sweep_angle = motion + SWEEP_START;
   let mask_targets = targets_masked(mission.phase(), movement_time);
   let hit_feedback = mission.phase() == Phase::HitFeedback;
+  let boosted = mission.radar_boosted();
+  let pulse = pulse_radius(
+    (movement_time.unwrap_or(0.0) - mission.boost_started().unwrap_or_default().as_secs_f32())
+      .max(0.0),
+  );
   let config = mission.config();
   let active_index = mission.target_index();
 
@@ -311,7 +334,8 @@ pub fn radar(
     move |bounds, _, window, _| {
       let cx = f32::from(bounds.center().x).round();
       let cy = f32::from(bounds.center().y).round();
-      let radius = size * 0.48;
+      // Reach the outer rim instead of stopping inside the radar ring.
+      let radius = size * 0.5 - 1.0;
       // Grid lines: stepped pixel rings instead of smooth anti-aliased circles.
       for fraction in [0.25, 0.50, 0.75] {
         paint_ring(
@@ -353,19 +377,39 @@ pub fn radar(
       if let Ok(path) = ticks.build() {
         window.paint_path(path, rgb(palette.accent));
       }
-      // Sweep beam with stepped pixel edges.
-      let mut beam = PathBuilder::fill();
-      beam.move_to(point(px(cx), px(cy)));
-      for step in 0..=SWEEP_STEPS {
-        let angle = sweep_angle + step as f32 * SWEEP_STEP;
-        beam.line_to(point(
-          px((cx + radius * angle.cos()).round()),
-          px((cy + radius * angle.sin()).round()),
-        ));
-      }
-      beam.close();
-      if let Ok(path) = beam.build() {
-        window.paint_path(path, rgb(palette.accent).opacity(0.12));
+      if boosted && movement_time.is_some() {
+        for step in 0..PULSE_STEPS {
+          let outer =
+            (pulse - PULSE_TRAIL * step as f32 / PULSE_STEPS as f32).clamp(0.0, PULSE_LIMIT);
+          let inner =
+            (pulse - PULSE_TRAIL * (step + 1) as f32 / PULSE_STEPS as f32).clamp(0.0, PULSE_LIMIT);
+          if outer > inner {
+            let opacity = 0.12 * (1.0 - (step as f32 + 0.5) / PULSE_STEPS as f32);
+            paint_ring_width(
+              window,
+              cx,
+              cy,
+              size * (inner + outer) * 0.5,
+              size * (outer - inner),
+              rgb(palette.accent).opacity(opacity).into(),
+            );
+          }
+        }
+      } else {
+        // Sweep beam with stepped pixel edges.
+        let mut beam = PathBuilder::fill();
+        beam.move_to(point(px(cx), px(cy)));
+        for step in 0..=SWEEP_STEPS {
+          let angle = sweep_angle + step as f32 * SWEEP_STEP;
+          beam.line_to(point(
+            px((cx + radius * angle.cos()).round()),
+            px((cy + radius * angle.sin()).round()),
+          ));
+        }
+        beam.close();
+        if let Ok(path) = beam.build() {
+          window.paint_path(path, rgb(palette.accent).opacity(0.12));
+        }
       }
     },
   )
@@ -401,7 +445,15 @@ pub fn radar(
         } else {
           size * (if count <= 8 { 0.31 } else { 0.39 } - ring as f32 * 0.108)
         };
-        let opacity = radar_target_opacity(active, hit_feedback, mask_targets, angle, sweep_angle);
+        let opacity = if boosted && mask_targets {
+          if active {
+            pulse_target_opacity(radius / size, pulse)
+          } else {
+            0.0
+          }
+        } else {
+          radar_target_opacity(active, hit_feedback, mask_targets, angle, sweep_angle)
+        };
         let effect_size = sprite_size;
         let sprite_size = if active { active_size } else { sprite_size };
         let origin = center - sprite_size / 2.0;
@@ -616,7 +668,11 @@ fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, angle: f32, 
 }
 
 fn paint_ring(window: &mut Window, cx: f32, cy: f32, radius: f32, color: Hsla) {
-  let mut path = PathBuilder::stroke(px(1.0));
+  paint_ring_width(window, cx, cy, radius, 1.0, color);
+}
+
+fn paint_ring_width(window: &mut Window, cx: f32, cy: f32, radius: f32, width: f32, color: Hsla) {
+  let mut path = PathBuilder::stroke(px(width));
   let steps = 40;
   for i in 0..=steps {
     let angle = i as f32 / steps as f32 * std::f32::consts::TAU;
@@ -639,10 +695,7 @@ pub fn attempt_meter(
   on_clock_bounds: impl Fn(Option<gpui::Bounds<gpui::Pixels>>) + 'static,
 ) -> AnyElement {
   let label = skyshield_core::app::mission_attempts(mission);
-  let (count, filled) = match (
-    mission.config().attempt_budget,
-    mission.attempts_remaining(),
-  ) {
+  let (count, filled) = match (mission.attempt_budget(), mission.attempts_remaining()) {
     (Some(budget), Some(remaining)) => {
       let count = budget.min(20);
       (count, remaining.saturating_mul(count).div_ceil(budget))

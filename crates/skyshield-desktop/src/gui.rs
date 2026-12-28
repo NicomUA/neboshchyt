@@ -81,6 +81,8 @@ pub struct SkyShieldApp {
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
+  hint_trigger_focus: FocusHandle,
+  hint_menu_focus: FocusHandle,
   win_selected: usize,
   confirm_quit: bool,
   flight: Option<GuessFlight>,
@@ -92,6 +94,7 @@ pub struct SkyShieldApp {
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  hint_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -133,6 +136,8 @@ impl SkyShieldApp {
       time_slider,
       confirm_stats_reset: false,
       focus_handle: cx.focus_handle(),
+      hint_trigger_focus: cx.focus_handle().tab_stop(true),
+      hint_menu_focus: cx.focus_handle().tab_stop(true),
       win_selected: 0,
       confirm_quit: false,
       flight: None,
@@ -144,6 +149,7 @@ impl SkyShieldApp {
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
       radar_bounds: Rc::new(RefCell::new(None)),
+      hint_bounds: Rc::new(RefCell::new(None)),
       attempt_bounds: Rc::new(RefCell::new(None)),
       countdown_bounds: Rc::new(RefCell::new(None)),
       numberline_bounds: Rc::new(RefCell::new(None)),
@@ -357,7 +363,9 @@ impl SkyShieldApp {
   }
 
   fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+    if self.app.hint_menu_open()
+      || matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed)
+    {
       return;
     }
     if self.app.transition.is_some() {
@@ -420,6 +428,14 @@ impl SkyShieldApp {
 
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
+    if self.app.hint_menu_open() {
+      if key == "escape" {
+        self.app.close_hint_menu(Instant::now());
+        window.focus(&self.hint_trigger_focus, cx);
+        cx.notify();
+      }
+      return;
+    }
     if let Some(screen) = &self.feedback {
       if key == "escape" {
         screen.update(cx, |screen, cx| screen.request_close(cx));
@@ -459,6 +475,18 @@ impl SkyShieldApp {
         self.app.dismiss_tutorial_offer();
         cx.notify();
       }
+      return;
+    }
+
+    if key == "h"
+      && matches!(
+        self.app.tutorial_step(),
+        None | Some(TutorialStep::Scan) | Some(TutorialStep::Independent)
+      )
+      && self.app.open_hint_menu(Instant::now())
+    {
+      window.focus(&self.hint_menu_focus, cx);
+      cx.notify();
       return;
     }
 
@@ -648,6 +676,7 @@ impl Render for SkyShieldApp {
       }
     }
     let animate = matches!(self.app.screen, Screen::Playing)
+      && !self.app.hint_menu_open()
       && self
         .app
         .mission()
@@ -656,10 +685,11 @@ impl Render for SkyShieldApp {
     if self.app.mission_needs_frame() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
-    if self
-      .app
-      .tutorial_step()
-      .is_some_and(|step| step != TutorialStep::Completed)
+    if !self.app.hint_menu_open()
+      && self
+        .app
+        .tutorial_step()
+        .is_some_and(|step| step != TutorialStep::Completed)
     {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
@@ -778,7 +808,10 @@ impl Render for SkyShieldApp {
         cx.notify();
       }))
       .on_action(cx.listener(|this, _: &QuitGame, _, cx| {
-        if this.feedback.is_some() || matches!(this.app.screen, Screen::Splash) {
+        if this.feedback.is_some()
+          || this.app.hint_menu_open()
+          || matches!(this.app.screen, Screen::Splash)
+        {
           return;
         }
         this.confirm_stats_reset = false;
@@ -797,6 +830,7 @@ impl Render for SkyShieldApp {
 
     // Version badge and bug-report link: small and muted, above the screens but below the modals.
     if self.feedback.is_none()
+      && !self.app.hint_menu_open()
       && self.app.transition.is_none()
       && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
     {
@@ -812,7 +846,8 @@ impl Render for SkyShieldApp {
       return root;
     }
 
-    if let Some(flight) = &self.flight
+    if !self.app.hint_menu_open()
+      && let Some(flight) = &self.flight
       && let Some(to) = &flight.to
     {
       root = root.child(self.render_guess_flight(palette, flight, to));
@@ -823,6 +858,8 @@ impl Render for SkyShieldApp {
     } else if self.app.tutorial_step() == Some(TutorialStep::Completed) {
       root = root.child(self.render_tutorial_completion_modal(palette, cx));
     } else if let Some(step) = self.app.tutorial_step()
+      && step != TutorialStep::Independent
+      && !self.app.hint_menu_open()
       && self.app.transition.is_none()
       && matches!(self.app.screen, Screen::Playing)
     {

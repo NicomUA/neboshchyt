@@ -215,6 +215,13 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
       game.app.start_game(Level::Easy, false);
       assert!(!game.system_back(window, cx));
       assert!(matches!(game.app.screen, Screen::Playing));
+      game.app.start_game(Level::Medium, false);
+      game.app.mark_playing_frame(std::time::Instant::now());
+      assert!(game.app.open_hint_menu(std::time::Instant::now()));
+      assert!(game.app.hint_menu_open());
+      assert!(game.system_back(window, cx));
+      assert!(!game.app.hint_menu_open());
+      assert_eq!(game.app.mission().unwrap().hint(), None);
       game.open_settings(cx);
       assert!(game.system_back(window, cx));
       assert!(matches!(game.app.screen, Screen::Playing));
@@ -226,6 +233,84 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
       assert!(matches!(game.app.screen, Screen::Menu { .. }));
     })
     .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn help_button_opens_paused_menu_and_system_back_restores_focus(cx: &mut gpui::TestAppContext) {
+  use super::{Level, MobileSkyShield, Screen};
+  use gpui::{AppContext, Modifiers, px, size};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (settings, stats, dir) = temp_paths("mobile-help-ui");
+  let mut host = None;
+  let (_, visual) = cx.add_window_view(|window, cx| {
+    let mut app = test_state(settings, stats);
+    app.set_window_active(true);
+    app.start_game(Level::Medium, false);
+    app.mark_playing_frame(std::time::Instant::now());
+    let view = cx.new(|cx| MobileSkyShield::with_app(app, window, cx));
+    host = Some(view.clone());
+    gpui_kit::component::Root::new(view, window, cx)
+  });
+  let host = host.unwrap();
+  visual.simulate_resize(size(px(320.0), px(600.0)));
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let trigger = visual.update(|_, cx| (*host.read(cx).hint_bounds.borrow()).expect("help button"));
+  visual.simulate_click(trigger.center(), Modifiers::default());
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    let game = host.read(cx);
+    assert!(game.app.hint_menu_open());
+    assert!(!game.app.mission().unwrap().is_running());
+    assert!(game.hint_menu_focus.is_focused(window));
+  });
+  let panel = visual
+    .debug_bounds("mission-help-panel")
+    .expect("help panel");
+  assert!(panel.left() >= px(12.0) && panel.right() <= px(308.0));
+  assert!(panel.top() >= px(8.0) && panel.bottom() <= px(600.0));
+
+  visual.update(|window, cx| {
+    host.update(cx, |game, cx| assert!(game.system_back(window, cx)));
+    window.draw(cx).clear(cx);
+    let game = host.read(cx);
+    assert!(!game.app.hint_menu_open());
+    assert!(matches!(game.app.screen, Screen::Playing));
+    assert!(game.app.mission().unwrap().is_running());
+    assert!(game.hint_trigger_focus.is_focused(window));
+  });
+  visual.simulate_click(trigger.center(), Modifiers::default());
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let enter = gpui::Keystroke::parse("enter").unwrap();
+  visual.simulate_event(gpui::KeyDownEvent {
+    keystroke: enter.clone(),
+    is_held: false,
+    prefer_character_input: false,
+  });
+  visual.simulate_event(gpui::KeyUpEvent { keystroke: enter });
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    assert_eq!(
+      host.read(cx).app.mission().unwrap().hint(),
+      Some(skyshield_core::game::mission::Hint::Scan)
+    );
+    assert!(host.read(cx).hint_trigger_focus.is_focused(window));
+    assert_eq!(host.read(cx).app.mission().unwrap().history().len(), 0);
+  });
+  let enter = gpui::Keystroke::parse("enter").unwrap();
+  visual.simulate_event(gpui::KeyDownEvent {
+    keystroke: enter.clone(),
+    is_held: false,
+    prefer_character_input: false,
+  });
+  visual.simulate_event(gpui::KeyUpEvent { keystroke: enter });
+  visual.update(|_, cx| {
+    assert_eq!(host.read(cx).app.mission().unwrap().history().len(), 0);
+  });
   let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1404,17 +1489,43 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
     }
     game.update(cx, |game, cx| {
       game.app.tutorial_next(std::time::Instant::now());
-      game.app.mark_playing_frame(std::time::Instant::now());
       cx.notify();
     });
     let _ = window.draw(cx);
-    assert_eq!(
-      game.read(cx).app.tutorial_step(),
-      Some(TutorialStep::Destroy)
-    );
     game.update(cx, |game, cx| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Scan));
+      assert!(game.hint_bounds.borrow().is_some());
+      let mission = game.app.mission().unwrap();
+      assert_eq!(mission.config().min, 1);
+      assert_eq!(mission.config().max, 30);
+      assert_eq!(mission.config().target_count, 2);
+      assert_eq!(mission.round().current_buttons().len(), 20);
+      game.app.mark_playing_frame(std::time::Instant::now());
+      assert!(game.app.open_hint_menu(std::time::Instant::now()));
+      cx.notify();
+    });
+    let _ = window.draw(cx);
+
+    game.update(cx, |game, cx| {
+      assert!(game.app.choose_hint(
+        skyshield_core::game::mission::Hint::Scan,
+        std::time::Instant::now()
+      ));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
       let secret = game.app.mission().unwrap().round().secret;
       assert!(game.guess(secret, cx));
+      game.app.advance_mission(std::time::Instant::now(), true);
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      let round = game.app.mission().unwrap().round();
+      let next_secret = round.secret;
+      let wrong = *round
+        .current_buttons()
+        .iter()
+        .find(|&&number| number != next_secret)
+        .expect("tutorial offers a wrong choice");
+      assert!(game.guess(wrong, cx));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      assert!(game.guess(next_secret, cx));
       game.app.advance_mission(std::time::Instant::now(), true);
       cx.notify();
     });

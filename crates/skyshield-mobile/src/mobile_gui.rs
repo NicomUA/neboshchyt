@@ -83,11 +83,14 @@ pub struct MobileSkyShield {
   flight: Option<GuessFlight>,
   menu_scroll: ScrollHandle,
   playing_scroll: ScrollHandle,
+  hint_trigger_focus: gpui::FocusHandle,
+  hint_menu_focus: gpui::FocusHandle,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  hint_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -196,11 +199,14 @@ impl MobileSkyShield {
       flight: None,
       menu_scroll: ScrollHandle::new(),
       playing_scroll: ScrollHandle::new(),
+      hint_trigger_focus: cx.focus_handle().tab_stop(true),
+      hint_menu_focus: cx.focus_handle().tab_stop(true),
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
       radar_bounds: Rc::new(RefCell::new(None)),
+      hint_bounds: Rc::new(RefCell::new(None)),
       attempt_bounds: Rc::new(RefCell::new(None)),
       countdown_bounds: Rc::new(RefCell::new(None)),
       numberline_bounds: Rc::new(RefCell::new(None)),
@@ -385,7 +391,9 @@ impl MobileSkyShield {
 
   #[cfg(any(target_os = "android", test))]
   fn system_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-    if gpui_kit::base::GlobalState::is_in_deferred_context(cx) {
+    if self.app.hint_menu_open() {
+      self.close_hint_menu(window, cx);
+    } else if gpui_kit::base::GlobalState::is_in_deferred_context(cx) {
       if let Some(focus) = window.focused(cx) {
         focus.dispatch_action(&gpui_kit::base::actions::Cancel, window, cx);
       }
@@ -700,6 +708,7 @@ impl Render for MobileSkyShield {
       }
     }
     let animate = matches!(self.app.screen, Screen::Playing)
+      && !self.app.hint_menu_open()
       && self
         .app
         .mission()
@@ -708,10 +717,11 @@ impl Render for MobileSkyShield {
     if self.app.mission_needs_frame() || self.waiting_for_insets() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
-    if self
-      .app
-      .tutorial_step()
-      .is_some_and(|step| step != TutorialStep::Completed)
+    if !self.app.hint_menu_open()
+      && self
+        .app
+        .tutorial_step()
+        .is_some_and(|step| step != TutorialStep::Completed)
     {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
@@ -804,8 +814,10 @@ impl Render for MobileSkyShield {
     let mut app = div()
       .relative()
       .size_full()
-      .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-        if event.keystroke.key == "escape"
+      .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+        if event.keystroke.key == "escape" && this.app.hint_menu_open() {
+          this.close_hint_menu(window, cx);
+        } else if event.keystroke.key == "escape"
           && let Some(screen) = &this.feedback
         {
           screen.update(cx, |screen, cx| screen.request_close(cx));
@@ -831,6 +843,7 @@ impl Render for MobileSkyShield {
 
     // Version badge and bug-report link: small and muted, clear of the bottom safe area.
     if self.feedback.is_none()
+      && !self.app.hint_menu_open()
       && self.app.transition.is_none()
       && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
     {
@@ -850,7 +863,8 @@ impl Render for MobileSkyShield {
       return app;
     }
 
-    if let Some(flight) = &self.flight
+    if !self.app.hint_menu_open()
+      && let Some(flight) = &self.flight
       && let Some(to) = &flight.to
     {
       app = app.child(self.render_guess_flight(palette, flight, to));
@@ -861,6 +875,8 @@ impl Render for MobileSkyShield {
     } else if self.app.tutorial_step() == Some(TutorialStep::Completed) {
       app = app.child(self.render_tutorial_completion_modal(palette, cx));
     } else if let Some(step) = self.app.tutorial_step()
+      && step != TutorialStep::Independent
+      && !self.app.hint_menu_open()
       && self.app.transition.is_none()
       && matches!(self.app.screen, Screen::Playing)
     {

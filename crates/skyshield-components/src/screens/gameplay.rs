@@ -7,7 +7,8 @@ use gpui::{
 };
 use rust_i18n::t;
 use skyshield_core::app::AppState;
-use skyshield_core::game::{GameState, GuessDirection};
+use skyshield_core::game::{GameState, GuessDirection, mission::Phase};
+use skyshield_core::tutorial::TutorialStep;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 pub struct GuessFlight {
@@ -274,6 +275,22 @@ pub fn numberline(
         ),
     )
     .child(chips)
+    .when(
+      app.tutorial_step() == Some(TutorialStep::Independent)
+        && app
+          .mission()
+          .is_some_and(|mission| mission.phase() == Phase::Playing),
+      |card| {
+        card.child(
+          div()
+            .id("tutorial-second-target")
+            .debug_selector(|| "tutorial-second-target".into())
+            .text_size(px(15.0))
+            .text_color(rgb(palette.foreground))
+            .child(t!("tutorial.second_target").to_string()),
+        )
+      },
+    )
     .into_any_element()
 }
 

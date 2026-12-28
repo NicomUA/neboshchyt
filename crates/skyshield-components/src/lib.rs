@@ -10,6 +10,7 @@ pub mod crash_reporting;
 pub mod feedback;
 pub mod gui_theme;
 pub mod mission_assets;
+pub mod mission_help;
 pub mod screens;
 pub mod tutorial;
 pub mod version_badge;
