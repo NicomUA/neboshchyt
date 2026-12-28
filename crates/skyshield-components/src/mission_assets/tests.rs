@@ -50,32 +50,29 @@ fn target_zones_split_inclusive_ranges_evenly_from_the_center() {
 }
 
 #[test]
-fn active_target_stays_in_its_zone_after_misses() {
-  for size in [100.0, 220.0, 340.0, 398.0] {
-    let half_diagonal = active_target_size(size) / std::f32::consts::SQRT_2;
-    let clearance = 2.0_f32.min(size * 0.015);
-    let previous_size =
-      (size / 16.0 - size * 0.008 * 0.5 - 3.0_f32.min(size * 0.02)) * std::f32::consts::SQRT_2;
-    assert!(active_target_size(size) > previous_size);
+fn active_target_visible_pixels_stay_in_their_zone_after_misses() {
+  // Farthest outer pixel corner across all active and damage PNGs, normalized by 64px.
+  let visible_radius_factor = 1576.0_f32.sqrt() / 64.0;
+  for size in [1.0, 10.0, 50.0, 100.0, 220.0, 340.0, 398.0] {
+    let previous_size = (size / 16.0 - size * TARGET_APPROACH * 0.5 - 2.0_f32.min(size * 0.015))
+      .max(0.0)
+      * std::f32::consts::SQRT_2;
+    assert!((active_target_size(size) - previous_size * 1.14).abs() < 0.001);
+    let visible_radius = active_target_size(size) * visible_radius_factor;
     for zone in 0..4 {
       for attempts in 0..=20 {
         let approach = attempts.min(8) as f32 * size * TARGET_APPROACH / 8.0;
         let radius = active_target_radius(zone, size, approach);
-        assert!(radius - half_diagonal >= size * zone as f32 / 8.0 + clearance - 0.001);
-        assert!(radius + half_diagonal <= size * (zone + 1) as f32 / 8.0 - clearance + 0.001);
-        for step in 0..32 {
-          let angle = step as f32 * std::f32::consts::TAU / 32.0;
-          let x = radius * angle.cos();
-          let y = radius * angle.sin();
-          let half = active_target_size(size) * 0.5;
-          for dx in [-half, half] {
-            for dy in [-half, half] {
-              let distance = (x + dx).hypot(y + dy);
-              assert!(distance >= size * zone as f32 / 8.0 - 0.001);
-              assert!(distance <= size * (zone + 1) as f32 / 8.0 + 0.001);
-            }
-          }
-        }
+        let inner_clearance = radius - visible_radius - size * zone as f32 / 8.0;
+        let outer_clearance = size * (zone + 1) as f32 / 8.0 - radius - visible_radius;
+        assert!(
+          inner_clearance >= 0.0,
+          "size {size}, zone {zone}, attempts {attempts}: inner clearance {inner_clearance}"
+        );
+        assert!(
+          outer_clearance >= 0.0,
+          "size {size}, zone {zone}, attempts {attempts}: outer clearance {outer_clearance}"
+        );
       }
     }
   }

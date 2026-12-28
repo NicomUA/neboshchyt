@@ -240,11 +240,16 @@ fn target_zone(min: u8, max: u8, secret: u8) -> u16 {
 }
 
 const TARGET_APPROACH: f32 = 0.002;
+const TARGET_SCALE: f32 = 1.14;
 
-fn active_target_size(size: f32) -> f32 {
+fn active_target_size(radar_diameter: f32) -> f32 {
   // Reserve space for movement and the rounded, pixel-stepped ring edges.
-  (size / 16.0 - size * TARGET_APPROACH * 0.5 - 2.0_f32.min(size * 0.015)).max(0.0)
+  let half_zone_width = radar_diameter / 16.0;
+  let half_approach = radar_diameter * TARGET_APPROACH * 0.5;
+  let ring_edge_margin = 2.0_f32.min(radar_diameter * 0.015);
+  (half_zone_width - half_approach - ring_edge_margin).max(0.0)
     * std::f32::consts::SQRT_2
+    * TARGET_SCALE
 }
 
 fn active_target_radius(zone: u16, size: f32, approach: f32) -> f32 {
