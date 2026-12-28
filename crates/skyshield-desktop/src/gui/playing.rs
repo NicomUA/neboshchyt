@@ -27,7 +27,7 @@ impl SkyShieldApp {
       *self.hint_bounds.borrow_mut() = None;
     }
     let hint_bounds = self.hint_bounds.clone();
-    let hint_button = mission_help::trigger(palette, hint_enabled, &self.hint_trigger_focus)
+    let hint_button = mission_help::trigger(palette, hint_enabled, &self.hint_trigger_focus, cx)
       .on_click(cx.listener(|this, _, window, cx| {
         if this.app.open_hint_menu(Instant::now()) {
           window.focus(&this.hint_menu_focus, cx);
@@ -93,24 +93,29 @@ impl SkyShieldApp {
       self.candidates_bounds.clone(),
     );
 
-    let radar = div().w_full().flex().justify_center().child(
-      self.track_bounds(
-        div()
-          .relative()
-          .size(px(radar_size))
-          .child(mission_assets::radar(
-            mission,
-            radar_size,
-            palette,
-            movement_time,
-            fx,
-            progress,
-          ))
-          .children(hint_visible.then_some(hint_button))
-          .into_any_element(),
-        self.radar_bounds.clone(),
-      ),
-    );
+    let radar = div()
+      .relative()
+      .w_full()
+      .flex()
+      .justify_center()
+      .child(
+        self.track_bounds(
+          div()
+            .relative()
+            .size(px(radar_size))
+            .child(mission_assets::radar(
+              mission,
+              radar_size,
+              palette,
+              movement_time,
+              fx,
+              progress,
+            ))
+            .into_any_element(),
+          self.radar_bounds.clone(),
+        ),
+      )
+      .children(hint_visible.then_some(hint_button));
     let content = if wide {
       div()
         .w_full()
@@ -226,6 +231,7 @@ impl SkyShieldApp {
       palette,
       &self.hint_menu_focus,
       cancel,
+      cx,
       |hint, button| {
         button.on_click(cx.listener(move |this, _, window, cx| {
           if this.app.choose_hint(hint, Instant::now()) {
