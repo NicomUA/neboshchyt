@@ -91,6 +91,7 @@ pub struct MobileSkyShield {
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   hint_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  back_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -207,6 +208,7 @@ impl MobileSkyShield {
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
       radar_bounds: Rc::new(RefCell::new(None)),
       hint_bounds: Rc::new(RefCell::new(None)),
+      back_bounds: Rc::new(RefCell::new(None)),
       attempt_bounds: Rc::new(RefCell::new(None)),
       countdown_bounds: Rc::new(RefCell::new(None)),
       numberline_bounds: Rc::new(RefCell::new(None)),
@@ -287,6 +289,7 @@ impl MobileSkyShield {
     self
       .playing_scroll
       .set_offset(gpui::point(px(0.0), px(0.0)));
+    *self.back_bounds.borrow_mut() = None;
     self.app.accept_tutorial_offer(true);
     cx.notify();
   }
@@ -299,6 +302,7 @@ impl MobileSkyShield {
     self
       .playing_scroll
       .set_offset(gpui::point(px(0.0), px(0.0)));
+    *self.back_bounds.borrow_mut() = None;
     self.app.start_tutorial(true);
     cx.notify();
   }
@@ -327,6 +331,7 @@ impl MobileSkyShield {
     self
       .playing_scroll
       .set_offset(gpui::point(px(0.0), px(0.0)));
+    *self.back_bounds.borrow_mut() = None;
     self.app.replay();
     self.flight = None;
     cx.notify();
@@ -405,6 +410,12 @@ impl MobileSkyShield {
     } else if self.app.tutorial_offer_pending() {
       self.app.dismiss_tutorial_offer();
       cx.notify();
+    } else if self
+      .app
+      .tutorial_step()
+      .is_some_and(|step| step != TutorialStep::Completed)
+    {
+      self.show_menu(cx);
     } else {
       self.finish_transition(cx);
       match self.app.screen {
@@ -417,9 +428,6 @@ impl MobileSkyShield {
   }
 
   fn show_menu(&mut self, cx: &mut Context<Self>) {
-    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
-      return;
-    }
     self.begin_transition(Screen::Menu { selected: 0 }, cx);
   }
 

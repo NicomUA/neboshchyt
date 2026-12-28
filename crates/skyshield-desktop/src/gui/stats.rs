@@ -16,6 +16,7 @@ impl SkyShieldApp {
       BackButtonVariant::Icon,
       cx,
     )
+    .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
     let reset = div()
       .id("stats-reset")

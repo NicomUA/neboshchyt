@@ -2,32 +2,33 @@
 pub enum TutorialStep {
   Objective,
   Radar,
+  Help,
   Attempts,
   Countdown,
   Range,
   Options,
-  Mechanic,
-  Scan,
   Destroy,
+  SecondTarget,
   Independent,
   Completed,
 }
 
 impl TutorialStep {
   pub fn is_practical(self) -> bool {
-    matches!(self, Self::Scan | Self::Destroy | Self::Independent)
+    matches!(self, Self::Destroy | Self::Independent)
   }
 
   pub fn next_info(self) -> Option<Self> {
     match self {
       Self::Objective => Some(Self::Radar),
-      Self::Radar => Some(Self::Attempts),
+      Self::Radar => Some(Self::Help),
+      Self::Help => Some(Self::Attempts),
       Self::Attempts => Some(Self::Countdown),
       Self::Countdown => Some(Self::Range),
       Self::Range => Some(Self::Options),
-      Self::Options => Some(Self::Mechanic),
-      Self::Mechanic => Some(Self::Scan),
-      Self::Scan | Self::Destroy | Self::Independent | Self::Completed => None,
+      Self::Options => Some(Self::Destroy),
+      Self::SecondTarget => Some(Self::Independent),
+      Self::Destroy | Self::Independent | Self::Completed => None,
     }
   }
 }
@@ -49,16 +50,15 @@ mod tests {
       vec![
         TutorialStep::Objective,
         TutorialStep::Radar,
+        TutorialStep::Help,
         TutorialStep::Attempts,
         TutorialStep::Countdown,
         TutorialStep::Range,
         TutorialStep::Options,
-        TutorialStep::Mechanic,
-        TutorialStep::Scan,
+        TutorialStep::Destroy,
       ]
     );
-    assert!(TutorialStep::Scan.is_practical());
     assert!(TutorialStep::Destroy.is_practical());
-    assert!(!TutorialStep::Mechanic.is_practical());
+    assert!(!TutorialStep::Options.is_practical());
   }
 }

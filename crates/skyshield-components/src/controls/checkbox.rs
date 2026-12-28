@@ -38,6 +38,7 @@ fn checkbox_button(
   cx: &App,
 ) -> Button {
   let mut button = Button::new(id)
+    .cursor_pointer()
     .custom(ButtonCustomVariant::new(cx).foreground(rgb(palette.foreground).into()))
     .toggled(checked)
     .min_h(px(44.0))

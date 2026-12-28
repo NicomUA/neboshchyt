@@ -21,6 +21,7 @@ pub fn back_button(
 ) -> Button {
   match variant {
     BackButtonVariant::Icon => Button::new(id)
+      .cursor_pointer()
       .outline()
       .size(px(44.0))
       .flex_none()
@@ -37,6 +38,7 @@ pub fn back_button(
     BackButtonVariant::Text => {
       let surface = rgb(palette.surface).into();
       Button::new(id)
+        .cursor_pointer()
         .custom(
           ButtonCustomVariant::new(cx)
             .color(surface)
@@ -63,6 +65,7 @@ pub fn back_button(
 
 pub fn tutorial_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
   Button::new(id)
+    .cursor_pointer()
     .outline()
     .size(px(44.0))
     .flex_none()

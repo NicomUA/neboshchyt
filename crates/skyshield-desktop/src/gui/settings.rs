@@ -219,6 +219,7 @@ impl SkyShieldApp {
     .buttons(APPEARANCE_OPTIONS.map(|(appearance, key)| {
       let selected = self.app.settings.appearance == appearance;
       Button::new(key)
+        .cursor_pointer()
         .ghost()
         .toggled(selected)
         .label(t!(key).to_string())
@@ -267,6 +268,7 @@ impl SkyShieldApp {
       BackButtonVariant::Icon,
       cx,
     )
+    .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| {
       this.close_settings(window, cx);
     }));
@@ -276,6 +278,7 @@ impl SkyShieldApp {
       t!("settings.start_tutorial").to_string(),
       palette,
     )
+    .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx)));
 
     panel_scroll("settings-scroll")
@@ -342,6 +345,7 @@ impl SkyShieldApp {
                           )
                           .accessibility_label(switch_label.clone())
                           .disabled(suffix.is_some())
+                          .when(suffix.is_none(), |toggle| toggle.cursor_pointer())
                           .on_click(cx.listener(
                             move |this, _, _, cx| {
                               this.app.toggle_audio_setting(music);
@@ -384,6 +388,7 @@ impl SkyShieldApp {
                       cx,
                     )
                     .accessibility_label(label)
+                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                       this.app.settings.reduced_motion = !enabled;
                       this.app.persist_settings();
@@ -410,9 +415,11 @@ impl SkyShieldApp {
       BackButtonVariant::Icon,
       cx,
     )
+    .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
     let fill = rgb(palette.accent).into();
     let start = Button::new("custom-start")
+      .cursor_pointer()
       .custom(
         ButtonCustomVariant::new(cx)
           .color(fill)
@@ -475,6 +482,7 @@ impl SkyShieldApp {
                     cx,
                   )
                   .accessibility_label(CustomField::TimeLimit.label())
+                  .cursor_pointer()
                   .w(px(48.0))
                   .flex_none()
                   .on_click(cx.listener(|this, _, window, cx| {

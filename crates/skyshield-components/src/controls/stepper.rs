@@ -14,6 +14,7 @@ pub fn step_button(
 ) -> Button {
   let surface = rgb(palette.surface).into();
   Button::new(id)
+    .cursor_pointer()
     .custom(
       ButtonCustomVariant::new(cx)
         .color(surface)

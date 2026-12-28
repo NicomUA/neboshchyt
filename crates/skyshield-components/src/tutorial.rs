@@ -1,9 +1,9 @@
 use crate::gui_theme::{GuiPalette, with_alpha};
 use gpui::{
-  Anchor, Animation, AnimationExt, AnyElement, BorderStyle, Bounds, Edges, Element, ElementId,
-  GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-  ParentElement, PathBuilder, Pixels, Style, Styled, Window, anchored, div, fill, point, px, quad,
-  rgb, rgba, size,
+  Anchor, Animation, AnimationExt, AnyElement, AvailableSpace, BorderStyle, Bounds, Edges, Element,
+  ElementId, GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
+  ParentElement, PathBuilder, Pixels, StatefulInteractiveElement, Style, Styled, Window, anchored,
+  div, fill, point, px, quad, rgb, rgba, size,
 };
 use rust_i18n::t;
 use skyshield_core::tutorial::TutorialStep;
@@ -13,8 +13,9 @@ const SPOTLIGHT_DURATION: Duration = Duration::from_millis(170);
 const TOOLTIP_MARGIN: f32 = 12.0;
 const TOOLTIP_GAP: f32 = 14.0;
 const TOOLTIP_MAX_WIDTH: f32 = 320.0;
-const TOOLTIP_HEIGHT: f32 = 180.0;
-const TOOLTIP_HEIGHT_COMPACT: f32 = 108.0;
+const TOOLTIP_MIN_WIDTH: f32 = 200.0;
+
+const GAMEPLAY_SCROLL_AREA: f32 = 44.0;
 const ARROW_HALF_WIDTH: f32 = 7.0;
 const ARROW_DEPTH: f32 = 8.0;
 
@@ -73,6 +74,7 @@ pub fn spotlight_layout(
   viewport: Rect,
   tooltip_height: f32,
 ) -> SpotlightLayout {
+  let tooltip_height = tooltip_height.min(viewport.height.max(1.0));
   let width = TOOLTIP_MAX_WIDTH
     .min(viewport.width - TOOLTIP_MARGIN * 2.0)
     .max(1.0);
@@ -133,6 +135,103 @@ pub fn spotlight_layout(
   }
 }
 
+fn practical_spotlight_layout(
+  target: Option<Rect>,
+  viewport: Rect,
+  height: f32,
+) -> SpotlightLayout {
+  let Some(target) = target else {
+    let available = Rect {
+      height: viewport.height - GAMEPLAY_SCROLL_AREA.min(viewport.height * 0.5),
+      ..viewport
+    };
+    return spotlight_layout(None, available, height);
+  };
+  let layout = spotlight_layout(Some(target), viewport, height);
+  if layout.tooltip.bottom() <= target.y || layout.tooltip.y >= target.bottom() {
+    return layout;
+  }
+
+  let above = (target.y - viewport.y).max(0.0);
+  let below = (viewport.bottom() - target.bottom()).max(0.0);
+  if above == 0.0 && below == 0.0 {
+    return layout;
+  }
+  let available = if above >= below {
+    Rect {
+      height: above,
+      ..viewport
+    }
+  } else {
+    Rect {
+      y: target.bottom(),
+      height: below,
+      ..viewport
+    }
+  };
+  spotlight_layout(None, available, height)
+}
+
+fn avoid_spotlight_controls(
+  layout: SpotlightLayout,
+  viewport: Rect,
+  target: Option<Rect>,
+  back: Option<Rect>,
+  practical: bool,
+) -> Option<SpotlightLayout> {
+  let overlaps =
+    |a: Rect, b: Rect| a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y;
+  for target in [target, None] {
+    let obstacles: Vec<Rect> = [target, back].into_iter().flatten().collect();
+    if !obstacles.iter().any(|&rect| overlaps(layout.tooltip, rect)) {
+      return Some(layout);
+    }
+    let min_width = TOOLTIP_MIN_WIDTH.min((viewport.width - TOOLTIP_MARGIN * 2.0).max(1.0));
+    let mut xs = vec![viewport.x, viewport.right()];
+    let mut ys = vec![viewport.y, viewport.bottom()];
+    for rect in &obstacles {
+      xs.extend([rect.x, rect.right()]);
+      ys.extend([rect.y, rect.bottom()]);
+    }
+    let mut best = None;
+    let mut best_area = 0.0;
+    for &left in &xs {
+      for &right in &xs {
+        for &top in &ys {
+          for &bottom in &ys {
+            let width = (right - left).min(TOOLTIP_MAX_WIDTH);
+            let height = (bottom - top).min(layout.tooltip.height);
+            if width < min_width || height <= 0.0 {
+              continue;
+            }
+            let rect = Rect {
+              x: left,
+              y: top,
+              width,
+              height,
+            };
+            let area = width * height;
+            if area > best_area && !obstacles.iter().any(|&obstacle| overlaps(rect, obstacle)) {
+              best = Some(rect);
+              best_area = area;
+            }
+          }
+        }
+      }
+    }
+    if let Some(tooltip) = best {
+      return Some(SpotlightLayout {
+        tooltip,
+        arrow: None,
+      });
+    }
+    if practical {
+      break;
+    }
+  }
+  None
+}
+
 pub fn step_copy(step: TutorialStep) -> (String, String) {
   match step {
     TutorialStep::Objective => (
@@ -142,6 +241,10 @@ pub fn step_copy(step: TutorialStep) -> (String, String) {
     TutorialStep::Radar => (
       t!("tutorial.radar_title").to_string(),
       t!("tutorial.radar_body").to_string(),
+    ),
+    TutorialStep::Help => (
+      t!("tutorial.help_title").to_string(),
+      t!("tutorial.help_body").to_string(),
     ),
     TutorialStep::Attempts => (
       t!("tutorial.attempts_title").to_string(),
@@ -159,14 +262,8 @@ pub fn step_copy(step: TutorialStep) -> (String, String) {
       t!("tutorial.options_title").to_string(),
       t!("tutorial.options_body").to_string(),
     ),
-    TutorialStep::Mechanic => (
-      t!("tutorial.mechanic_title").to_string(),
-      t!("tutorial.mechanic_body").to_string(),
-    ),
-    TutorialStep::Scan => (
-      t!("tutorial.scan_title").to_string(),
-      t!("tutorial.scan_body").to_string(),
-    ),
+
+    TutorialStep::SecondTarget => (t!("tutorial.second_target").to_string(), String::new()),
     TutorialStep::Independent => (String::new(), String::new()),
     TutorialStep::Destroy => (
       t!("tutorial.destroy_title").to_string(),
@@ -205,8 +302,8 @@ pub fn spotlight_overlay(
   step: TutorialStep,
   safe: SafeViewport,
   target: Option<Bounds<Pixels>>,
+  back: Option<Bounds<Pixels>>,
   action: Option<AnyElement>,
-  occlude: bool,
 ) -> AnyElement {
   let viewport = Rect {
     x: 0.0,
@@ -214,7 +311,7 @@ pub fn spotlight_overlay(
     width: safe.width,
     height: (safe.height - safe.safe_top - safe.safe_bottom).max(1.0),
   };
-  render_spotlight(palette, step, viewport, target, action, occlude, false)
+  render_spotlight(palette, step, viewport, target, back, action, false)
 }
 
 pub fn desktop_spotlight_overlay(
@@ -222,10 +319,10 @@ pub fn desktop_spotlight_overlay(
   step: TutorialStep,
   viewport: Rect,
   target: Option<Bounds<Pixels>>,
+  back: Option<Bounds<Pixels>>,
   action: Option<AnyElement>,
-  occlude: bool,
 ) -> AnyElement {
-  render_spotlight(palette, step, viewport, target, action, occlude, true)
+  render_spotlight(palette, step, viewport, target, back, action, true)
 }
 
 fn render_spotlight(
@@ -233,82 +330,54 @@ fn render_spotlight(
   step: TutorialStep,
   viewport: Rect,
   target: Option<Bounds<Pixels>>,
+  back: Option<Bounds<Pixels>>,
   action: Option<AnyElement>,
-  occlude: bool,
   window_coordinates: bool,
 ) -> AnyElement {
   let target_rect = target.and_then(|bounds| clamp_to_viewport(bounds, viewport));
-  let tooltip_height = if action.is_some() {
-    TOOLTIP_HEIGHT
-  } else {
-    TOOLTIP_HEIGHT_COMPACT
-  };
-  let layout = spotlight_layout(target_rect, viewport, tooltip_height);
+  let back_rect = back.and_then(|bounds| clamp_to_viewport(bounds, viewport));
   let (title, body) = step_copy(step);
   let dim: Hsla = rgba(with_alpha(palette.background, 0xC4)).into();
   let accent: Hsla = rgb(palette.accent).into();
   let area = viewport;
   let hole = target_rect;
-  let arrow = layout.arrow;
 
-  let anchor_bottom = layout
-    .arrow
-    .is_some_and(|arrow| arrow.side == ArrowSide::Above);
   let tooltip = div()
     .id("tutorial-tooltip")
     .debug_selector(|| "tutorial-tooltip".into())
-    .w(px(layout.tooltip.width))
-    .min_h(px(tooltip_height))
+    .w_full()
+    .max_h_full()
+    .overflow_y_scroll()
     .rounded(px(14.0))
     .bg(rgb(palette.surface))
     .border_1()
     .border_color(rgb(palette.accent))
     .px(px(14.0))
     .py(px(12.0))
-    .flex()
-    .flex_col()
-    .gap(px(6.0));
-  let tooltip = tooltip
     .child(
       div()
-        .flex_none()
-        .font_family("Neboshchyt Pixel")
-        .text_size(px(16.0))
-        .text_color(rgb(palette.accent))
-        .child(title),
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .child(
+          div()
+            .flex_none()
+            .font_family("Neboshchyt Pixel")
+            .text_size(px(16.0))
+            .text_color(rgb(palette.accent))
+            .child(title),
+        )
+        .children((!body.is_empty()).then(|| {
+          div()
+            .flex_1()
+            .min_h(px(0.0))
+            .text_size(px(13.0))
+            .text_color(rgb(palette.foreground))
+            .child(body)
+        }))
+        .children(action.map(|action| div().flex_none().w_full().child(action))),
     )
-    .child(
-      div()
-        .flex_1()
-        .min_h(px(0.0))
-        .text_size(px(13.0))
-        .text_color(rgb(palette.foreground))
-        .child(body),
-    )
-    .children(action.map(|action| div().flex_none().w_full().child(action)));
-
-  let tooltip = if window_coordinates {
-    // The desktop window frame can shift the layer but not the measured target.
-    let (anchor, y) = if anchor_bottom {
-      (Anchor::BottomLeft, layout.tooltip.bottom())
-    } else {
-      (Anchor::TopLeft, layout.tooltip.y)
-    };
-    anchored()
-      .anchor(anchor)
-      .position(point(px(layout.tooltip.x), px(y)))
-      .snap_to_window()
-      .child(tooltip)
-      .into_any_element()
-  } else {
-    let tooltip = tooltip.absolute().left(px(layout.tooltip.x - area.x));
-    if anchor_bottom {
-      tooltip.bottom(px(area.bottom() - layout.tooltip.bottom()))
-    } else {
-      tooltip.top(px(layout.tooltip.y - area.y))
-    }
-    .into_any_element()
-  };
+    .into_any_element();
 
   let layer = div().id(("tutorial-overlay", step as usize)).absolute();
   let mut layer = if window_coordinates {
@@ -320,19 +389,66 @@ fn render_spotlight(
       .w(px(viewport.width))
       .h(px(viewport.height))
   };
-  if occlude {
-    layer = layer.occlude();
+  if !step.is_practical() {
+    if let Some(back) = back_rect {
+      let blockers = [
+        Rect {
+          height: back.y - area.y,
+          ..area
+        },
+        Rect {
+          y: back.bottom(),
+          height: area.bottom() - back.bottom(),
+          ..area
+        },
+        Rect {
+          y: back.y,
+          width: back.x - area.x,
+          height: back.height,
+          ..area
+        },
+        Rect {
+          x: back.right(),
+          y: back.y,
+          width: area.right() - back.right(),
+          height: back.height,
+        },
+      ];
+      for rect in blockers
+        .into_iter()
+        .filter(|rect| rect.width > 0.0 && rect.height > 0.0)
+      {
+        let blocker = div().w(px(rect.width)).h(px(rect.height)).occlude();
+        let blocker = if window_coordinates {
+          anchored()
+            .anchor(Anchor::TopLeft)
+            .position(point(px(rect.x), px(rect.y)))
+            .child(blocker)
+            .into_any_element()
+        } else {
+          blocker
+            .absolute()
+            .left(px(rect.x - area.x))
+            .top(px(rect.y - area.y))
+            .into_any_element()
+        };
+        layer = layer.child(blocker);
+      }
+    } else {
+      layer = layer.block_mouse_except_scroll();
+    }
   }
   layer
     .child(SpotlightCanvas {
       area,
       hole,
-      arrow,
+      step,
+      back: back_rect,
+      tooltip,
       dim,
       accent,
       window_coordinates,
     })
-    .child(tooltip)
     .with_animation(
       ("tutorial-spotlight", step as usize),
       Animation::new(SPOTLIGHT_DURATION),
@@ -353,7 +469,9 @@ fn window_offset(bounds: Bounds<Pixels>, area: Rect) -> (f32, f32) {
 struct SpotlightCanvas {
   area: Rect,
   hole: Option<Rect>,
-  arrow: Option<SpotlightArrow>,
+  step: TutorialStep,
+  back: Option<Rect>,
+  tooltip: AnyElement,
   dim: Hsla,
   accent: Hsla,
   window_coordinates: bool,
@@ -369,7 +487,7 @@ impl IntoElement for SpotlightCanvas {
 
 impl Element for SpotlightCanvas {
   type RequestLayoutState = ();
-  type PrepaintState = ();
+  type PrepaintState = Option<Option<SpotlightArrow>>;
 
   fn id(&self) -> Option<ElementId> {
     None
@@ -393,11 +511,66 @@ impl Element for SpotlightCanvas {
     &mut self,
     _: Option<&GlobalElementId>,
     _: Option<&InspectorElementId>,
-    _: Bounds<Pixels>,
+    bounds: Bounds<Pixels>,
     _: &mut Self::RequestLayoutState,
-    _: &mut Window,
-    _: &mut gpui::App,
+    window: &mut Window,
+    cx: &mut gpui::App,
   ) -> Self::PrepaintState {
+    let width = TOOLTIP_MAX_WIDTH
+      .min(self.area.width - TOOLTIP_MARGIN * 2.0)
+      .max(1.0);
+    let available = |width: f32, height: f32| {
+      size(
+        AvailableSpace::Definite(px(width)),
+        AvailableSpace::Definite(px(height.max(1.0))),
+      )
+    };
+    let measured = self
+      .tooltip
+      .layout_as_root(available(width, self.area.height), window, cx);
+    let height = f32::from(measured.height);
+    let layout = if self.step.is_practical() {
+      practical_spotlight_layout(self.hole, self.area, height)
+    } else if self.back.is_none() {
+      practical_spotlight_layout(None, self.area, height)
+    } else {
+      spotlight_layout(self.hole, self.area, height)
+    };
+    let mut layout = avoid_spotlight_controls(
+      layout,
+      self.area,
+      self.hole,
+      self.back,
+      self.step.is_practical(),
+    )?;
+    let fitted = self.tooltip.layout_as_root(
+      available(layout.tooltip.width, layout.tooltip.height),
+      window,
+      cx,
+    );
+    if f32::from(fitted.height) < layout.tooltip.height {
+      if layout
+        .arrow
+        .is_some_and(|arrow| arrow.side == ArrowSide::Above)
+      {
+        layout.tooltip.y += layout.tooltip.height - f32::from(fitted.height);
+      }
+      layout.tooltip.height = f32::from(fitted.height);
+    }
+    let (offset_x, offset_y) = if self.window_coordinates {
+      (0.0, 0.0)
+    } else {
+      window_offset(bounds, self.area)
+    };
+    self.tooltip.prepaint_at(
+      point(
+        px(layout.tooltip.x + offset_x),
+        px(layout.tooltip.y + offset_y),
+      ),
+      window,
+      cx,
+    );
+    Some(layout.arrow)
   }
 
   fn paint(
@@ -406,9 +579,9 @@ impl Element for SpotlightCanvas {
     _: Option<&InspectorElementId>,
     bounds: Bounds<Pixels>,
     _: &mut Self::RequestLayoutState,
-    _: &mut Self::PrepaintState,
+    arrow: &mut Self::PrepaintState,
     window: &mut Window,
-    _: &mut gpui::App,
+    cx: &mut gpui::App,
   ) {
     let (offset_x, offset_y) = if self.window_coordinates {
       (0.0, 0.0)
@@ -458,7 +631,7 @@ impl Element for SpotlightCanvas {
       }
       None => paint(area.x, area.y, area.width, area.height),
     }
-    if let Some(arrow) = self.arrow {
+    if let Some(Some(arrow)) = *arrow {
       let mut path = PathBuilder::fill();
       path.move_to(point(
         px(offset_x + arrow.tip.0),
@@ -476,6 +649,9 @@ impl Element for SpotlightCanvas {
       if let Ok(path) = path.build() {
         window.paint_path(path, self.accent);
       }
+    }
+    if arrow.is_some() {
+      self.tooltip.paint(window, cx);
     }
   }
 }

@@ -237,6 +237,52 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
 }
 
 #[gpui::test]
+fn tutorial_back_allows_touch_exit_without_completing(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, Screen, TutorialStep};
+  use gpui::{AppContext, Modifiers, px, size};
+  use std::time::Instant;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  for step in [TutorialStep::Objective, TutorialStep::Destroy] {
+    let (settings, stats, dir) = temp_paths("mobile-tutorial-exit");
+    let mut host = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+      let mut app = test_state(settings, stats);
+      app.set_window_active(true);
+      assert!(app.start_tutorial(false));
+      let now = Instant::now();
+      app.mark_playing_frame(now);
+      if step == TutorialStep::Destroy {
+        for _ in 0..7 {
+          app.tutorial_next(now);
+        }
+      }
+      assert_eq!(app.tutorial_step(), Some(step));
+      let view = cx.new(|cx| MobileSkyShield::with_app(app, window, cx));
+      host = Some(view.clone());
+      gpui_kit::component::Root::new(view, window, cx)
+    });
+    let host = host.unwrap();
+    visual.simulate_resize(size(px(320.0), px(600.0)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    let exit = visual
+      .debug_bounds("game-back-target")
+      .expect("tutorial exit");
+    visual.simulate_click(exit.center(), Modifiers::default());
+    visual.update(|window, cx| {
+      window.draw(cx).clear(cx);
+      let app = &host.read(cx).app;
+      assert!(matches!(app.screen, Screen::Menu { .. }));
+      assert!(!app.settings.tutorial_completed);
+    });
+    let _ = std::fs::remove_dir_all(dir);
+  }
+}
+
+#[gpui::test]
 fn help_button_opens_paused_menu_and_system_back_restores_focus(cx: &mut gpui::TestAppContext) {
   use super::{Level, MobileSkyShield, Screen};
   use gpui::{AppContext, Modifiers, px, size};
@@ -1474,11 +1520,11 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
     );
     for expected in [
       TutorialStep::Radar,
+      TutorialStep::Help,
       TutorialStep::Attempts,
       TutorialStep::Countdown,
       TutorialStep::Range,
       TutorialStep::Options,
-      TutorialStep::Mechanic,
     ] {
       game.update(cx, |game, cx| {
         game.app.tutorial_next(std::time::Instant::now());
@@ -1493,7 +1539,7 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
     });
     let _ = window.draw(cx);
     game.update(cx, |game, cx| {
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Scan));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
       assert!(game.hint_bounds.borrow().is_some());
       let mission = game.app.mission().unwrap();
       assert_eq!(mission.config().min, 1);
@@ -1501,21 +1547,17 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
       assert_eq!(mission.config().target_count, 2);
       assert_eq!(mission.round().current_buttons().len(), 20);
       game.app.mark_playing_frame(std::time::Instant::now());
-      assert!(game.app.open_hint_menu(std::time::Instant::now()));
       cx.notify();
     });
     let _ = window.draw(cx);
 
     game.update(cx, |game, cx| {
-      assert!(game.app.choose_hint(
-        skyshield_core::game::mission::Hint::Scan,
-        std::time::Instant::now()
-      ));
       assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
       let secret = game.app.mission().unwrap().round().secret;
       assert!(game.guess(secret, cx));
       game.app.advance_mission(std::time::Instant::now(), true);
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::SecondTarget));
+      game.app.tutorial_next(std::time::Instant::now());
       let round = game.app.mission().unwrap().round();
       let next_secret = round.secret;
       let wrong = *round
@@ -1547,6 +1589,80 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
     assert!(matches!(game.read(cx).app.screen, Screen::Menu { .. }));
     assert!(game.read(cx).app.tutorial_step().is_none());
   });
+}
+
+#[gpui::test]
+fn tutorial_continue_and_hint_cancel_respond_to_clicks(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, TutorialStep};
+  use gpui::{AppContext, Modifiers, px, size};
+  use std::time::Instant;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (settings, stats, dir) = temp_paths("mobile-tutorial-interactions");
+  let mut host = None;
+  let (_, visual) = cx.add_window_view(|window, cx| {
+    let mut app = test_state(settings, stats);
+    app.set_window_active(true);
+    assert!(app.start_tutorial(false));
+    let now = Instant::now();
+    app.mark_playing_frame(now);
+    for _ in 0..7 {
+      app.tutorial_next(now);
+    }
+    let view = cx.new(|cx| MobileSkyShield::with_app(app, window, cx));
+    host = Some(view.clone());
+    gpui_kit::component::Root::new(view, window, cx)
+  });
+  let host = host.unwrap();
+  visual.simulate_resize(size(px(320.0), px(600.0)));
+  visual.update(|window, cx| window.draw(cx).clear(cx));
+  let hint = visual.update(|_, cx| (*host.read(cx).hint_bounds.borrow()).expect("hint button"));
+  visual.simulate_click(hint.center(), Modifiers::default());
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    assert!(host.read(cx).app.hint_menu_open());
+  });
+  let panel = visual
+    .debug_bounds("mission-help-panel")
+    .expect("hint panel");
+  visual.simulate_click(
+    gpui::point(panel.center().x, panel.bottom() - px(38.0)),
+    Modifiers::default(),
+  );
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    let app = &host.read(cx).app;
+    assert!(!app.hint_menu_open());
+    assert_eq!(app.mission().unwrap().hint(), None);
+    assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
+  });
+  visual.update(|window, cx| {
+    host.update(cx, |game, cx| {
+      let secret = game.app.mission().unwrap().round().secret;
+      assert!(game.guess(secret, cx));
+      game.app.advance_mission(Instant::now(), true);
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::SecondTarget));
+      cx.notify();
+    });
+    window.draw(cx).clear(cx);
+  });
+  let tooltip = visual
+    .debug_bounds("tutorial-tooltip")
+    .expect("tutorial tooltip");
+  visual.simulate_click(
+    gpui::point(tooltip.center().x, tooltip.bottom() - px(25.0)),
+    Modifiers::default(),
+  );
+  visual.update(|window, cx| {
+    window.draw(cx).clear(cx);
+    let app = &host.read(cx).app;
+    assert_eq!(app.tutorial_step(), Some(TutorialStep::Independent));
+    assert!(app.accepts_guesses());
+  });
+  let _ = std::fs::remove_dir_all(dir);
 }
 
 #[gpui::test]

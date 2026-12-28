@@ -668,7 +668,8 @@ impl AppState {
     if self.tutorial_step == Some(TutorialStep::Destroy)
       && self.mission().is_some_and(|m| m.target_index() == 1)
     {
-      self.tutorial_step = Some(TutorialStep::Independent);
+      self.tutorial_step = Some(TutorialStep::SecondTarget);
+      self.pause_mission(now);
     }
     if self.tutorial_step == Some(TutorialStep::Independent) && self.outcome() == Some(Outcome::Won)
     {
@@ -745,7 +746,6 @@ impl AppState {
   pub fn accepts_number(&self, number: u8) -> bool {
     self.accepts_guesses()
       && match self.tutorial_step {
-        Some(TutorialStep::Scan) => false,
         Some(TutorialStep::Destroy) => self.mission().is_some_and(|m| m.round().secret == number),
         _ => true,
       }
@@ -813,9 +813,7 @@ impl AppState {
     if !round.current_buttons().contains(&number) {
       return None;
     }
-    if self.tutorial_step == Some(TutorialStep::Scan)
-      || (self.tutorial_step == Some(TutorialStep::Destroy) && number != round.secret)
-    {
+    if self.tutorial_step == Some(TutorialStep::Destroy) && number != round.secret {
       return None;
     }
     let range = range_positions(round);
@@ -953,9 +951,6 @@ impl AppState {
     }
     let selected = self.mission.as_mut().is_some_and(|m| m.use_hint(hint, now));
     if selected {
-      if self.tutorial_step == Some(TutorialStep::Scan) && hint == Hint::Scan {
-        self.tutorial_step = Some(TutorialStep::Destroy);
-      }
       self.close_hint_menu(now);
     }
     selected

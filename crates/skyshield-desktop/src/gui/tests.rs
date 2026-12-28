@@ -66,6 +66,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     chip_bounds: Rc::new(RefCell::new(Vec::new())),
     radar_bounds: Rc::new(RefCell::new(None)),
     hint_bounds: Rc::new(RefCell::new(None)),
+    back_bounds: Rc::new(RefCell::new(None)),
     attempt_bounds: Rc::new(RefCell::new(None)),
     countdown_bounds: Rc::new(RefCell::new(None)),
     numberline_bounds: Rc::new(RefCell::new(None)),
@@ -981,11 +982,11 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
   draw(&mut visual);
   for expected in [
     TutorialStep::Radar,
+    TutorialStep::Help,
     TutorialStep::Attempts,
     TutorialStep::Countdown,
     TutorialStep::Range,
     TutorialStep::Options,
-    TutorialStep::Mechanic,
   ] {
     window
       .update(&mut visual, |game, _, cx| {
@@ -1018,7 +1019,7 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
   let now = Instant::now();
   window
     .update(&mut visual, |game, _, _| {
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Scan));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
       assert!(game.hint_bounds.borrow().is_some());
       assert_eq!(
         game.app.mission().unwrap().round().current_buttons().len(),
@@ -1028,31 +1029,55 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
       assert_eq!(game.app.mission().unwrap().config().max, 30);
       assert_eq!(game.app.mission().unwrap().config().target_count, 2);
       game.app.mark_playing_frame(now);
-      assert!(game.app.open_hint_menu(now));
-      assert!(game.app.hint_menu_open());
-      assert!(
-        game
-          .app
-          .choose_hint(skyshield_core::game::mission::Hint::Scan, now)
-      );
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
     })
     .unwrap();
   draw(&mut visual);
+  let hint = window
+    .update(&mut visual, |game, _, _| game.hint_bounds.borrow().unwrap())
+    .unwrap();
+  visual.simulate_click(hint.center(), gpui::Modifiers::default());
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| assert!(game.app.hint_menu_open()))
+    .unwrap();
+  let panel = visual
+    .debug_bounds("mission-help-panel")
+    .expect("hint panel");
+  visual.simulate_click(
+    gpui::point(panel.center().x, panel.bottom() - px(38.0)),
+    gpui::Modifiers::default(),
+  );
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| {
+      assert!(!game.app.hint_menu_open());
+      assert_eq!(game.app.mission().unwrap().hint(), None);
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
+    })
+    .unwrap();
   let now = Instant::now();
   window
     .update(&mut visual, |game, o, cx| {
       let secret = game.app.mission().unwrap().round().secret;
       assert!(game.guess(secret, o, cx));
       game.app.advance_mission(now, true);
-      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::SecondTarget));
       cx.notify();
     })
     .unwrap();
   draw(&mut visual);
-  assert!(visual.debug_bounds("tutorial-second-target").is_some());
+  assert!(visual.debug_bounds("tutorial-tooltip").is_some());
+  let tooltip = visual
+    .debug_bounds("tutorial-tooltip")
+    .expect("tutorial tooltip");
+  visual.simulate_click(
+    gpui::point(tooltip.center().x, tooltip.bottom() - px(25.0)),
+    gpui::Modifiers::default(),
+  );
+  draw(&mut visual);
   window
     .update(&mut visual, |game, o, cx| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Independent));
       let round = game.app.mission().unwrap().round();
       let wrong = *round
         .current_buttons()
@@ -1064,7 +1089,7 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext)
     })
     .unwrap();
   draw(&mut visual);
-  assert!(visual.debug_bounds("tutorial-second-target").is_some());
+  assert!(visual.debug_bounds("tutorial-tooltip").is_none());
   window
     .update(&mut visual, |game, o, cx| {
       let next_secret = game.app.mission().unwrap().round().secret;

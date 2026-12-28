@@ -95,6 +95,7 @@ pub struct SkyShieldApp {
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   hint_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  back_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -150,6 +151,7 @@ impl SkyShieldApp {
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
       radar_bounds: Rc::new(RefCell::new(None)),
       hint_bounds: Rc::new(RefCell::new(None)),
+      back_bounds: Rc::new(RefCell::new(None)),
       attempt_bounds: Rc::new(RefCell::new(None)),
       countdown_bounds: Rc::new(RefCell::new(None)),
       numberline_bounds: Rc::new(RefCell::new(None)),
@@ -198,6 +200,7 @@ impl SkyShieldApp {
   }
 
   fn reset_playing_view(&mut self) {
+    *self.back_bounds.borrow_mut() = None;
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.win_selected = 0;
     self.candidate_selected = None;
@@ -253,6 +256,7 @@ impl SkyShieldApp {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
     }
+    *self.back_bounds.borrow_mut() = None;
     self.app.replay();
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.flight = None;
@@ -299,9 +303,6 @@ impl SkyShieldApp {
   }
 
   fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
-      return;
-    }
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
     }
@@ -481,7 +482,7 @@ impl SkyShieldApp {
     if key == "h"
       && matches!(
         self.app.tutorial_step(),
-        None | Some(TutorialStep::Scan) | Some(TutorialStep::Independent)
+        None | Some(TutorialStep::Destroy) | Some(TutorialStep::Independent)
       )
       && self.app.open_hint_menu(Instant::now())
     {
@@ -498,6 +499,7 @@ impl SkyShieldApp {
         return;
       }
       if key == "escape" {
+        self.show_menu(window, cx);
         return;
       }
       if step.is_practical() {

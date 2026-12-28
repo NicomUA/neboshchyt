@@ -102,7 +102,7 @@ fn ordinary_training_hides_hints_while_tutorial_allows_only_scan() {
   for _ in 0..7 {
     app.tutorial_next(now);
   }
-  assert_eq!(app.tutorial_step(), Some(TutorialStep::Scan));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
   assert!(app.open_hint_menu(now));
   let mission = app.mission().unwrap();
   assert!(mission.hint_available(Hint::Scan));
@@ -302,12 +302,12 @@ fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
   assert!(app.guess(secret).is_none());
   for expected in [
     TutorialStep::Radar,
+    TutorialStep::Help,
     TutorialStep::Attempts,
     TutorialStep::Countdown,
     TutorialStep::Range,
     TutorialStep::Options,
-    TutorialStep::Mechanic,
-    TutorialStep::Scan,
+    TutorialStep::Destroy,
   ] {
     app.tutorial_next(now);
     assert_eq!(app.tutorial_step(), Some(expected));
@@ -319,9 +319,7 @@ fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
   assert_eq!(mission.config().max, 30);
   assert_eq!(mission.config().target_count, 2);
   assert_eq!(mission.round().current_buttons().len(), 20);
-  assert!(app.open_hint_menu(now));
-  assert!(app.choose_hint(Hint::Scan, now));
-  assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
+  assert_eq!(app.mission().unwrap().hint(), None);
   let secret = round(&app).secret;
   let wrong = if secret == 1 { 2 } else { 1 };
   assert!(app.accepts_number(secret));
@@ -331,6 +329,9 @@ fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
   assert_eq!(app.mission().unwrap().hits(), 1);
   assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
   app.advance_mission(now + Duration::from_secs(1), true);
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::SecondTarget));
+  assert!(!app.accepts_guesses());
+  app.tutorial_next(now + Duration::from_secs(1));
   assert_eq!(app.tutorial_step(), Some(TutorialStep::Independent));
   let current_round = round(&app);
   let secret = current_round.secret;
@@ -366,12 +367,23 @@ fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
 }
 
 #[test]
+fn exiting_tutorial_preserves_incomplete_status_and_restart() {
+  let mut app = app();
+  assert!(app.start_tutorial(false));
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  app.tutorial_next(now);
+  app.begin_transition(Screen::Menu { selected: 0 }, false);
+  assert!(app.tutorial_step().is_none());
+  assert!(!app.settings.tutorial_completed);
+  assert_eq!(app.stats.totals(None).completed(), 0);
+  assert!(app.start_tutorial(false));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Objective));
+}
+
+#[test]
 fn tutorial_timeout_allows_retry_or_exit_without_completing() {
-  for step in [
-    TutorialStep::Scan,
-    TutorialStep::Destroy,
-    TutorialStep::Independent,
-  ] {
+  for step in [TutorialStep::Destroy, TutorialStep::Independent] {
     let mut app = app();
     assert!(app.start_tutorial(false));
     let now = Instant::now();
@@ -379,13 +391,10 @@ fn tutorial_timeout_allows_retry_or_exit_without_completing() {
     for _ in 0..7 {
       app.tutorial_next(now);
     }
-    if step != TutorialStep::Scan {
-      assert!(app.open_hint_menu(now));
-      assert!(app.choose_hint(Hint::Scan, now));
-    }
     if step == TutorialStep::Independent {
       assert_eq!(app.guess(round(&app).secret), Some(Feedback::Hit));
       app.advance_mission(now + Duration::from_secs(1), true);
+      app.tutorial_next(now + Duration::from_secs(1));
     }
     assert_eq!(app.tutorial_step(), Some(step));
     app.advance_mission(now + Duration::from_secs(601), true);

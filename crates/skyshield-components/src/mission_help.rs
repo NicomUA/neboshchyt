@@ -88,6 +88,7 @@ pub fn panel(
   focus: &FocusHandle,
   cx: &gpui::App,
   mut on_choose: impl FnMut(Hint, Button) -> Button,
+  on_cancel: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>,
 ) -> gpui::AnyElement {
   let mut focused = false;
   let mut choices = gpui::div().flex().items_stretch().gap(px(8.0));
@@ -327,7 +328,7 @@ pub fn panel(
             .overflow_x_scroll()
             .child(choices),
         )
-        .child(
+        .child(on_cancel(
           action_button(
             "hint-cancel",
             t!("common.cancel").to_string(),
@@ -335,7 +336,7 @@ pub fn panel(
           )
           .min_h(px(44.0))
           .when(!focused, |cancel| cancel.track_focus(focus)),
-        ),
+        )),
     )
     .into_any_element()
 }

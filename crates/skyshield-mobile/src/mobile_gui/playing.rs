@@ -54,17 +54,29 @@ impl MobileSkyShield {
     } else {
       self.app.guess_effect_progress(state)
     };
+    let back_bounds = self.back_bounds.clone();
     let mode_pill = skyshield_components::screens::gameplay::header(
       palette,
       mission,
-      back_button(
-        "game-back",
-        t!("common.back").to_string(),
-        palette,
-        BackButtonVariant::Icon,
-        cx,
-      )
-      .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
+      div()
+        .child(
+          div()
+            .id("game-back-target")
+            .debug_selector(|| "game-back-target".into())
+            .child(
+              back_button(
+                "game-back",
+                t!("common.back").to_string(),
+                palette,
+                BackButtonVariant::Icon,
+                cx,
+              )
+              .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
+            ),
+        )
+        .on_children_prepainted(move |children, _, _| {
+          *back_bounds.borrow_mut() = children.first().copied();
+        }),
     );
 
     let fx = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
@@ -231,6 +243,13 @@ impl MobileSkyShield {
             this.hint_trigger_focus.focus(window, cx);
             cx.notify();
           }
+        }))
+      },
+      |button| {
+        button.on_click(cx.listener(|this, _, window, cx| {
+          this.app.close_hint_menu(Instant::now());
+          this.hint_trigger_focus.focus(window, cx);
+          cx.notify();
         }))
       },
     )

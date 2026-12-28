@@ -153,10 +153,17 @@ impl SkyShieldApp {
     window: &Window,
     cx: &mut Context<Self>,
   ) -> AnyElement {
+    if self.back_bounds.borrow().is_none() {
+      return div().into_any_element();
+    }
     let action = (!step.is_practical()).then(|| {
       action_button(
         "tutorial-next-btn",
-        t!("tutorial.next").to_string(),
+        if step == TutorialStep::SecondTarget {
+          t!("tutorial.continue").to_string()
+        } else {
+          t!("tutorial.next").to_string()
+        },
         ActionButtonStyle::modal(palette)
           .full_width(true)
           .border(false)
@@ -182,20 +189,23 @@ impl SkyShieldApp {
         height: f32::from((size.height - frame.top - frame.bottom).max(px(1.0))),
       },
       self.tutorial_target_bounds(),
+      *self.back_bounds.borrow(),
       action,
-      !step.is_practical(),
     )
   }
 
   fn tutorial_target_bounds(&self) -> Option<Bounds<Pixels>> {
     match self.app.tutorial_step()? {
-      TutorialStep::Objective | TutorialStep::Completed | TutorialStep::Independent => None,
-      TutorialStep::Scan => *self.hint_bounds.borrow(),
+      TutorialStep::Objective
+      | TutorialStep::Completed
+      | TutorialStep::SecondTarget
+      | TutorialStep::Independent => None,
+      TutorialStep::Help => *self.hint_bounds.borrow(),
       TutorialStep::Radar => *self.radar_bounds.borrow(),
       TutorialStep::Attempts => *self.attempt_bounds.borrow(),
       TutorialStep::Countdown => *self.countdown_bounds.borrow(),
       TutorialStep::Range => *self.numberline_bounds.borrow(),
-      TutorialStep::Options | TutorialStep::Mechanic => *self.candidates_bounds.borrow(),
+      TutorialStep::Options => *self.candidates_bounds.borrow(),
       TutorialStep::Destroy => {
         let secret = self.app.mission()?.round().secret;
         let index = self

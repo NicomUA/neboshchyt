@@ -586,6 +586,9 @@ impl FeedbackScreen {
           div().debug_selector(|| "feedback-cancel".into()).child(
             feedback_button("feedback-cancel", palette, false, cx)
               .label(uppercase_label(t!("feedback.close").to_string()))
+              .when(!(self.sending || self.choosing), |button| {
+                button.cursor_pointer()
+              })
               .disabled(self.sending || self.choosing)
               .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
           ),
@@ -644,6 +647,10 @@ impl FeedbackScreen {
                   .text_sm()
                   .bg(rgba(0))
                   .text_color(rgb(palette.foreground))
+                  .when(
+                    !(self.sending || self.choosing || self.capturing),
+                    |button| button.cursor_pointer(),
+                  )
                   .disabled(self.sending || self.choosing || self.capturing)
                   .on_click(cx.listener(move |this, _, _, cx| {
                     this.kind = kind;
@@ -772,6 +779,9 @@ impl FeedbackScreen {
                 false,
                 cx,
               )
+              .when(self.sending || self.choosing, |button| {
+                button.cursor_default()
+              })
               .disabled(self.sending || self.choosing)
               .on_click(cx.listener(|this, _, _, cx| {
                 this.screenshot = None;
@@ -801,6 +811,9 @@ impl FeedbackScreen {
                 false,
                 cx,
               )
+              .when(self.sending || self.choosing || self.capturing, |button| {
+                button.cursor_default()
+              })
               .disabled(self.sending || self.choosing || self.capturing)
               .on_click(cx.listener(|this, _, window, cx| this.choose_screenshot(window, cx))),
             ),
@@ -828,6 +841,9 @@ impl FeedbackScreen {
                 false,
                 cx,
               )
+              .when(self.sending || self.choosing, |button| {
+                button.cursor_default()
+              })
               .disabled(self.sending || self.choosing)
               .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             ),
@@ -845,6 +861,10 @@ impl FeedbackScreen {
               palette,
               true,
               cx,
+            )
+            .when(
+              narrow || self.sending || self.choosing || self.capturing,
+              |button| button.cursor_default(),
             )
             .disabled(narrow || self.sending || self.choosing || self.capturing)
             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
@@ -888,6 +908,9 @@ impl FeedbackScreen {
             false,
             cx,
           )
+          .when(self.sending || self.choosing || self.capturing, |button| {
+            button.cursor_default()
+          })
           .disabled(self.sending || self.choosing || self.capturing)
           .on_click(cx.listener(|this, _, window, cx| {
             this.confirm_new_draft = true;
@@ -948,6 +971,10 @@ impl Render for FeedbackScreen {
         BackButtonVariant::Icon,
         cx,
       )
+      .when(
+        self.sending || self.choosing || self.confirm_new_draft,
+        |button| button.cursor_default(),
+      )
       .disabled(self.sending || self.choosing || self.confirm_new_draft)
       .on_click(cx.listener(|this, _, _, cx| this.request_close(cx))),
     );
@@ -966,6 +993,7 @@ impl Render for FeedbackScreen {
               .debug_selector(|| "feedback-discard-cancel".into())
               .child(
                 feedback_button("feedback-discard-cancel", palette, false, cx)
+                  .cursor_pointer()
                   .label(uppercase_label(t!("feedback.cancel").to_string()))
                   .on_click(cx.listener(|this, _, _, cx| this.request_close(cx))),
               ),
@@ -975,6 +1003,7 @@ impl Render for FeedbackScreen {
               .debug_selector(|| "feedback-discard-confirm".into())
               .child(
                 feedback_button("feedback-discard-confirm", palette, false, cx)
+                  .cursor_pointer()
                   .custom(
                     ButtonCustomVariant::new(cx)
                       .color(rgb(palette.hot).into())
@@ -1015,6 +1044,7 @@ impl Render for FeedbackScreen {
               .debug_selector(|| "feedback-new-draft-cancel".into())
               .child(
                 feedback_button("feedback-new-draft-cancel", palette, false, cx)
+                  .cursor_pointer()
                   .label(uppercase_label(t!("feedback.cancel").to_string()))
                   .on_click(cx.listener(|this, _, _, cx| this.cancel_new_draft(cx))),
               ),
@@ -1024,6 +1054,7 @@ impl Render for FeedbackScreen {
               .debug_selector(|| "feedback-new-draft-confirm".into())
               .child(
                 feedback_button("feedback-new-draft-confirm", palette, false, cx)
+                  .cursor_pointer()
                   .label(uppercase_label(
                     t!("feedback.new_draft_confirm").to_string(),
                   ))
