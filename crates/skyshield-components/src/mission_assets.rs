@@ -226,6 +226,55 @@ fn radar_target_opacity(
   }
 }
 
+fn target_zone(min: u8, max: u8, secret: u8) -> u16 {
+  let count = u16::from(max) - u16::from(min) + 1;
+  let offset = u16::from(secret) - u16::from(min);
+  let base = count / 4;
+  let remainder = count % 4;
+  let larger = (base + 1) * remainder;
+  if offset < larger {
+    offset / (base + 1)
+  } else {
+    remainder + (offset - larger) / base
+  }
+}
+
+const TARGET_APPROACH: f32 = 0.002;
+const TARGET_SCALE: f32 = 1.14;
+
+fn active_target_size(radar_diameter: f32) -> f32 {
+  // Reserve space for movement and the rounded, pixel-stepped ring edges.
+  let half_zone_width = radar_diameter / 16.0;
+  let half_approach = radar_diameter * TARGET_APPROACH * 0.5;
+  let ring_edge_margin = 2.0_f32.min(radar_diameter * 0.015);
+  (half_zone_width - half_approach - ring_edge_margin).max(0.0)
+    * std::f32::consts::SQRT_2
+    * TARGET_SCALE
+}
+
+fn active_target_radius(zone: u16, size: f32, approach: f32) -> f32 {
+  size * ((zone as f32 + 0.5) / 8.0 + TARGET_APPROACH * 0.5) - approach.min(size * TARGET_APPROACH)
+}
+
+fn target_angle(index: usize, count: usize, movement: Movement, motion: f32) -> f32 {
+  let ring = index / 16;
+  let ring_count = (count - ring * 16).min(16);
+  std::f32::consts::TAU * (index % 16) as f32 / ring_count as f32
+    + ring as f32 * 0.31
+    + TARGET_ANGLE_OFFSET
+    + match movement {
+      Movement::Slow => motion * 0.15,
+      Movement::Continuous => motion * 0.50,
+      _ => 0.0,
+    }
+}
+
+fn target_draw_order(count: usize, active: usize) -> impl Iterator<Item = usize> {
+  (0..count)
+    .filter(move |&index| index != active)
+    .chain((active < count).then_some(active))
+}
+
 pub fn radar(
   mission: &MissionState,
   size: f32,
@@ -245,6 +294,18 @@ pub fn radar(
   let sweep_angle = motion + SWEEP_START;
   let mask_targets = targets_masked(mission.phase(), movement_time);
   let hit_feedback = mission.phase() == Phase::HitFeedback;
+  let config = mission.config();
+  let active_index = mission.target_index();
+
+  let approach = if movement_time.is_some() && config.movement == Movement::OnMiss {
+    mission.round().attempts.min(8) as f32 * size * TARGET_APPROACH / 8.0
+  } else {
+    0.0
+  };
+  let zone = target_zone(config.min, config.max, mission.round().secret);
+  let active_radius = active_target_radius(zone, size, approach);
+  let active_size = active_target_size(size);
+  let targets: Vec<_> = mission.damage_ids().zip(mission.target_models()).collect();
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
     move |bounds, _, window, _| {
@@ -327,52 +388,45 @@ pub fn radar(
       guess_progress.map(|progress| guess_echo(palette, mission.round().proximity(), progress)),
     )
     .children(
-      mission
-        .damage_ids()
-        .zip(mission.target_models())
-        .enumerate()
-        .filter_map(|(index, (damage, model))| {
-          let active = index == mission.target_index();
-          if damage.is_some() && !(active && mission.phase() == Phase::HitFeedback) {
-            return None;
-          }
-          let ring = index / 16;
-          let ring_count = (count - ring * 16).min(16);
-          let angle = std::f32::consts::TAU * (index % 16) as f32 / ring_count as f32
-            + ring as f32 * 0.31
-            + TARGET_ANGLE_OFFSET
-            + match mission.config().movement {
-              Movement::Slow => motion * 0.15,
-              Movement::Continuous => motion * 0.50,
-              _ => 0.0,
-            };
-          let approach =
-            if active && movement_time.is_some() && mission.config().movement == Movement::OnMiss {
-              mission.round().attempts.min(8) as f32 * size * 0.004
-            } else {
-              0.0
-            };
-          let radius =
-            size * (if count <= 8 { 0.31 } else { 0.39 } - ring as f32 * 0.108) - approach;
-          let opacity =
-            radar_target_opacity(active, hit_feedback, mask_targets, angle, sweep_angle);
-          let origin = center - sprite_size / 2.0;
-          Some(
-            div()
-              .absolute()
-              .left(px(origin + radius * angle.cos()))
-              .top(px(origin + radius * angle.sin()))
-              .size(px(sprite_size))
-              .opacity(opacity)
-              .children(target(damage, model, active).map(|img| img.size(px(sprite_size))))
-              .children(
-                hit_progress
-                  .filter(|_| active)
-                  .and_then(hit_frame)
-                  .map(|img| img.size(px(sprite_size))),
-              ),
-          )
-        }),
+      target_draw_order(targets.len(), active_index).filter_map(|index| {
+        let (damage, model) = targets[index];
+        let active = index == active_index;
+        if damage.is_some() && !(active && mission.phase() == Phase::HitFeedback) {
+          return None;
+        }
+        let ring = index / 16;
+        let angle = target_angle(index, count, config.movement, motion);
+        let radius = if active {
+          active_radius
+        } else {
+          size * (if count <= 8 { 0.31 } else { 0.39 } - ring as f32 * 0.108)
+        };
+        let opacity = radar_target_opacity(active, hit_feedback, mask_targets, angle, sweep_angle);
+        let effect_size = sprite_size;
+        let sprite_size = if active { active_size } else { sprite_size };
+        let origin = center - sprite_size / 2.0;
+        Some(
+          div()
+            .absolute()
+            .left(px(origin + radius * angle.cos()))
+            .top(px(origin + radius * angle.sin()))
+            .size(px(sprite_size))
+            .opacity(opacity)
+            .children(target(damage, model, active).map(|img| img.size(px(sprite_size))))
+            .children(
+              hit_progress
+                .filter(|_| active)
+                .and_then(hit_frame)
+                .map(|img| {
+                  div()
+                    .absolute()
+                    .left(px((sprite_size - effect_size) * 0.5))
+                    .top(px((sprite_size - effect_size) * 0.5))
+                    .child(img.size(px(effect_size)))
+                }),
+            ),
+        )
+      }),
     )
     .child(
       div()
