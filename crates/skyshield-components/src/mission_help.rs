@@ -1,4 +1,4 @@
-use crate::gui_theme::{GuiPalette, border_strong};
+use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
 use gpui::{AssetSource, FocusHandle, prelude::*, px, rgb, rgba, svg};
 use gpui_kit::assets::{IconName, icon_assets};
 use gpui_kit::component::{
@@ -137,6 +137,11 @@ pub fn panel(
     } else {
       rgba(border_strong(palette.muted)).into()
     };
+    let fill: gpui::Hsla = if enabled {
+      rgba(accent_soft(palette.accent)).into()
+    } else {
+      rgb(palette.surface).into()
+    };
     let icon = match hint {
       Hint::Scan => gpui::div()
         .relative()
@@ -248,10 +253,15 @@ pub fn panel(
           .items_center()
           .justify_center()
           .rounded(px(12.0))
+          .bg(fill)
           .border_1()
           .border_color(border)
           .when(enabled, |tile| {
-            tile.group_hover(id, |style| style.border_color(rgb(palette.accent)))
+            tile.group_hover(id, |style| {
+              style
+                .bg(rgb(palette.surface_elevated))
+                .border_color(rgb(palette.accent))
+            })
           })
           .child(icon),
       );

@@ -334,7 +334,8 @@ pub fn radar(
     move |bounds, _, window, _| {
       let cx = f32::from(bounds.center().x).round();
       let cy = f32::from(bounds.center().y).round();
-      let radius = size * 0.48;
+      // Reach the outer rim instead of stopping inside the radar ring.
+      let radius = size * 0.5 - 1.0;
       // Grid lines: stepped pixel rings instead of smooth anti-aliased circles.
       for fraction in [0.25, 0.50, 0.75] {
         paint_ring(
