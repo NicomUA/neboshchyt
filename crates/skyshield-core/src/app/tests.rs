@@ -40,6 +40,29 @@ fn hint_menu_pauses_input_and_cancel_preserves_choices() {
 }
 
 #[test]
+fn booster_starts_at_activation_and_pauses_with_the_mission() {
+  let mut app = app();
+  app.start_game(Level::Medium, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert!(app.open_hint_menu(now + Duration::from_secs(3)));
+  assert!(app.choose_hint(Hint::Scan, now + Duration::from_secs(8)));
+  let start = app.mission().unwrap().boost_started().unwrap();
+  assert_eq!(start, Duration::from_secs(3));
+  assert_eq!(app.radar_elapsed(now + Duration::from_secs(8)), Some(start));
+  app.set_mission_overlay_active_at(true, now + Duration::from_secs(9));
+  assert_eq!(
+    app.radar_elapsed(now + Duration::from_secs(20)),
+    Some(start + Duration::from_secs(1))
+  );
+  app.set_mission_overlay_active_at(false, now + Duration::from_secs(20));
+  assert_eq!(
+    app.radar_elapsed(now + Duration::from_secs(21)),
+    Some(start + Duration::from_secs(2))
+  );
+}
+
+#[test]
 fn tutorial_radar_sweeps_during_explanations_without_spending_mission_time() {
   let mut app = app();
   assert!(app.start_tutorial(false));
@@ -306,9 +329,19 @@ fn tutorial_pauses_info_steps_and_completes_after_two_targets() {
   assert!(app.guess(wrong).is_none());
   assert_eq!(app.guess(secret), Some(Feedback::Hit));
   assert_eq!(app.mission().unwrap().hits(), 1);
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Destroy));
   app.advance_mission(now + Duration::from_secs(1), true);
   assert_eq!(app.tutorial_step(), Some(TutorialStep::Independent));
-  let secret = round(&app).secret;
+  let current_round = round(&app);
+  let secret = current_round.secret;
+  let wrong = *current_round
+    .current_buttons()
+    .iter()
+    .find(|&&number| number != secret)
+    .expect("tutorial offers a wrong choice");
+  assert!(app.accepts_number(wrong));
+  assert!(app.guess(wrong).is_some());
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Independent));
   assert_eq!(app.guess(secret), Some(Feedback::Hit));
   app.advance_mission(now + Duration::from_secs(2), true);
   assert_eq!(app.outcome(), Some(Outcome::Won));

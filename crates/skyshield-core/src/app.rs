@@ -951,7 +951,7 @@ impl AppState {
     if !self.hint_menu_open {
       return false;
     }
-    let selected = self.mission.as_mut().is_some_and(|m| m.use_hint(hint));
+    let selected = self.mission.as_mut().is_some_and(|m| m.use_hint(hint, now));
     if selected {
       if self.tutorial_step == Some(TutorialStep::Scan) && hint == Hint::Scan {
         self.tutorial_step = Some(TutorialStep::Destroy);

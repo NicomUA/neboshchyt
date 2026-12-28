@@ -29,13 +29,13 @@ fn hints_are_single_use_and_leave_the_config_unchanged() {
   let now = Instant::now();
   let mut mission = MissionState::seeded(config, LIMITS, 3, 0).unwrap();
   let choices = mission.round().current_buttons().to_vec();
-  assert!(mission.use_hint(Hint::Time));
-  assert!(!mission.use_hint(Hint::Shots));
+  assert!(mission.use_hint(Hint::Time, now));
+  assert!(!mission.use_hint(Hint::Shots, now));
   assert_eq!(mission.time_remaining(now), Some(Duration::from_secs(90)));
   assert_eq!(mission.config().time_limit, config.time_limit);
   assert_eq!(mission.round().current_buttons(), choices);
   let mut next = MissionState::seeded(config, LIMITS, 4, 0).unwrap();
-  assert!(next.use_hint(Hint::Shots));
+  assert!(next.use_hint(Hint::Shots, now));
   assert_eq!(next.attempt_budget(), Some(15));
   assert_eq!(next.attempts_remaining(), Some(15));
   assert_eq!(crate::app::mission_attempts(&next), "0 / 15");
@@ -43,34 +43,13 @@ fn hints_are_single_use_and_leave_the_config_unchanged() {
 }
 
 #[test]
-fn scan_zones_partition_every_supported_range_evenly() {
-  for width in 10..=256 {
-    let mut counts = [0_u16; 5];
-    for offset in 0..width {
-      counts[usize::from(scan_zone(width, offset))] += 1;
-    }
-    assert_eq!(counts.iter().sum::<u16>(), width);
-    assert!(counts[0] - counts[4] <= 1);
-    assert!(counts.windows(2).all(|pair| pair[0] >= pair[1]));
-    let mut next = 0_u16;
-    for zone in 0..5 {
-      let (min, max) = scan_zone_bounds(0, width, zone);
-      assert_eq!(u16::from(min), next);
-      for number in min..=max {
-        assert_eq!(scan_zone(width, u16::from(number)), zone);
-      }
-      next = u16::from(max) + 1;
-    }
-    assert_eq!(next, width);
-  }
-}
-
-#[test]
 fn scan_stays_visible_until_the_target_is_destroyed() {
+  let now = Instant::now();
   let mut small = MissionState::seeded(exact(1, None), LIMITS, 3, 0).unwrap();
-  assert!(!small.use_hint(Hint::Scan));
-  assert!(!small.use_hint(Hint::Shots));
-  assert!(!small.use_hint(Hint::Time));
+  assert!(!small.use_hint(Hint::Shots, now));
+  assert!(!small.use_hint(Hint::Time, now));
+  assert!(small.use_hint(Hint::Scan, now));
+  assert!(small.radar_boosted());
   let config = MissionConfig {
     min: 1,
     max: 30,
@@ -79,15 +58,15 @@ fn scan_stays_visible_until_the_target_is_destroyed() {
   let mut mission = MissionState::seeded(config, LIMITS, 3, 0).unwrap();
   let secret = mission.round().secret;
   let choices = mission.round().current_buttons().to_vec();
-  assert!(mission.use_hint(Hint::Scan));
+  assert!(mission.use_hint(Hint::Scan, now));
   assert_eq!(mission.round().current_buttons(), choices);
-  assert_eq!(mission.scanned_zone(), Some(usize::from((secret - 1) / 6)));
-  let now = Instant::now();
+  assert!(mission.radar_boosted());
   mission.start(now);
   assert_eq!(mission.guess(secret, now), Some(Feedback::Hit));
-  assert_eq!(mission.scanned_zone(), Some(usize::from((secret - 1) / 6)));
+  assert!(!mission.radar_boosted());
   mission.complete_hit(now);
-  assert_eq!(mission.scanned_zone(), None);
+  assert!(!mission.radar_boosted());
+  assert!(!mission.use_hint(Hint::Scan, now));
 }
 
 #[test]

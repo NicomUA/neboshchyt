@@ -141,26 +141,6 @@ struct Target {
   damage: Option<usize>,
 }
 
-fn scan_zone(width: u16, offset: u16) -> u16 {
-  let small = width / 5;
-  let large_zones = width % 5;
-  let large_span = (small + 1) * large_zones;
-  if offset < large_span {
-    offset / (small + 1)
-  } else {
-    large_zones + (offset - large_span) / small
-  }
-}
-
-fn scan_zone_bounds(min: u8, width: u16, zone: u16) -> (u8, u8) {
-  let small = width / 5;
-  let large_zones = width % 5;
-  let start = zone * small + zone.min(large_zones);
-  let size = small + u16::from(zone < large_zones);
-  let min = u16::from(min) + start;
-  (min as u8, (min + size - 1) as u8)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hint {
   Scan,
@@ -184,6 +164,7 @@ pub struct MissionState {
   tutorial: bool,
   hint: Option<Hint>,
   scanned_target: Option<usize>,
+  boost_started: Option<Duration>,
 }
 
 impl MissionState {
@@ -254,6 +235,7 @@ impl MissionState {
       tutorial: false,
       hint: None,
       scanned_target: None,
+      boost_started: None,
     };
     mission.refresh_choices();
     Ok(mission)
@@ -283,38 +265,30 @@ impl MissionState {
       return false;
     }
     match hint {
-      Hint::Scan => u16::from(self.config.max) - u16::from(self.config.min) + 1 >= 10,
+      Hint::Scan => true,
       Hint::Time => !self.tutorial && self.config.time_limit.is_some(),
       Hint::Shots => !self.tutorial && self.config.attempt_budget.is_some(),
     }
   }
 
-  pub fn use_hint(&mut self, hint: Hint) -> bool {
+  pub fn use_hint(&mut self, hint: Hint, now: Instant) -> bool {
     if !self.hint_available(hint) {
       return false;
     }
     self.hint = Some(hint);
     if hint == Hint::Scan {
       self.scanned_target = Some(self.target_index);
+      self.boost_started = Some(self.elapsed(now));
     }
     true
   }
 
-  pub fn scanned_zone(&self) -> Option<usize> {
-    if self.scanned_target != Some(self.target_index)
-      || !matches!(self.phase, Phase::Playing | Phase::HitFeedback)
-    {
-      return None;
-    }
-    let width = u16::from(self.config.max) - u16::from(self.config.min) + 1;
-    let offset = u16::from(self.round.secret) - u16::from(self.config.min);
-    Some(usize::from(scan_zone(width, offset)))
+  pub fn radar_boosted(&self) -> bool {
+    self.scanned_target == Some(self.target_index) && self.phase == Phase::Playing
   }
 
-  pub fn scanned_range(&self) -> Option<(u8, u8)> {
-    let zone = u16::try_from(self.scanned_zone()?).ok()?;
-    let width = u16::from(self.config.max) - u16::from(self.config.min) + 1;
-    Some(scan_zone_bounds(self.config.min, width, zone))
+  pub fn boost_started(&self) -> Option<Duration> {
+    self.boost_started
   }
 
   pub fn phase(&self) -> Phase {
