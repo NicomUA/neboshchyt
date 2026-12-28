@@ -43,6 +43,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     splash_frame: None,
     menu_frame: None,
     toast_scheduled: None,
+    locked_hint_toast: None,
     initial_level: None,
     palette,
     palette_transition: None,

@@ -43,28 +43,30 @@ pub fn content(
   let record = |key, label, icon, stripe| {
     let best = app.stats.totals(Some(key)).best_hits;
     stat_panel(palette)
-      .min_h(px(56.0))
+      .min_h(px(44.0))
+      .px(px(10.0))
+      .py(px(6.0))
       .items_center()
-      .gap(px(10.0))
+      .gap(px(8.0))
       .border_l(px(4.0))
       .border_color(rgb(stripe))
-      .child(stat_icon(icon, StatEmoji::Best, 32.0, palette))
+      .child(stat_icon(icon, StatEmoji::Best, 26.0, palette))
       .child(
         div()
           .min_w(px(0.0))
           .flex_1()
           .flex()
           .flex_col()
-          .gap(px(2.0))
+          .gap(px(1.0))
           .child(
             div()
-              .text_size(px(15.0))
+              .text_sm()
               .font_weight(FontWeight::SEMIBOLD)
               .child(label),
           )
           .child(
             div()
-              .text_sm()
+              .text_xs()
               .text_color(rgb(palette.muted))
               .child(best.map_or_else(
                 || "—".to_string(),
@@ -142,7 +144,7 @@ pub fn content(
       div()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(px(6.0))
         .children(Level::ALL.into_iter().map(|level| {
           let icon = match level {
             Level::Easy => MissionIcon::Training,
@@ -291,8 +293,8 @@ mod tests {
       let text = visual
         .debug_bounds("achievement-text-missions_completed_5")
         .unwrap();
-      assert_eq!(first.left(), second.left());
-      assert!(first.bottom() <= second.top());
+      assert_eq!(first.top(), second.top());
+      assert!(first.right() <= second.left());
       assert!(text.top() >= second.top() && text.bottom() <= second.bottom());
     }
   }

@@ -71,6 +71,7 @@ pub struct SkyShieldApp {
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
   toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
+  locked_hint_toast: Option<(skyshield_core::achievements::AchievementId, Instant)>,
   initial_level: Option<Level>,
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
@@ -128,6 +129,7 @@ impl SkyShieldApp {
       splash_frame: None,
       menu_frame: None,
       toast_scheduled: None,
+      locked_hint_toast: None,
       initial_level,
       palette,
       palette_transition: None,
@@ -830,18 +832,46 @@ impl Render for SkyShieldApp {
       .child(self.render_title_bar(palette, cx))
       .child(body);
 
-    // Version badge and bug-report link: small and muted, above the screens but below the modals.
+    // Shared home footer on non-playing screens; keep compact version badge during active play.
     if self.feedback.is_none()
       && !self.app.hint_menu_open()
       && self.app.transition.is_none()
       && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
     {
-      root = root.child(div().absolute().right(px(8.0)).bottom(px(8.0)).child(
-        skyshield_components::version_badge::version_badge(
-          palette,
-          cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-        ),
-      ));
+      if matches!(self.app.screen, Screen::Playing) {
+        root = root.child(div().absolute().right(px(8.0)).bottom(px(8.0)).child(
+          skyshield_components::version_badge::version_badge(
+            palette,
+            cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+          ),
+        ));
+      } else {
+        let wide = mission_assets::wide_layout(width, height);
+        root = root.child(
+          div()
+            .debug_selector(|| "home-links-footer".into())
+            .flex_none()
+            .w_full()
+            .flex()
+            .justify_center()
+            .px(px(12.0))
+            .pb(px(8.0))
+            .bg(rgb(palette.background))
+            .child(
+              div()
+                .w_full()
+                .max_w(px(if wide {
+                  mission_assets::WIDE_CONTENT_WIDTH
+                } else {
+                  398.0
+                }))
+                .child(skyshield_components::corner_links::home_links(
+                  palette,
+                  cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+                )),
+            ),
+        );
+      }
     }
 
     if self.feedback.is_some() {
@@ -882,6 +912,20 @@ impl Render for SkyShieldApp {
           .right(px(12.0))
           .max_w(px(300.0))
           .child(achievements::toast(id, palette)),
+      );
+    } else if let Some((id, started)) = self.locked_hint_toast
+      && now.saturating_duration_since(started)
+        < skyshield_core::achievements::NOTIFICATION_DURATION
+    {
+      root = root.child(
+        div()
+          .absolute()
+          .top(px(50.0))
+          .right(px(12.0))
+          .max_w(px(300.0))
+          .child(skyshield_components::achievements::locked_toast(
+            id, palette,
+          )),
       );
     }
 
