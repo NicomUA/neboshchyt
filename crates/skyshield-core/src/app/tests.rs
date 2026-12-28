@@ -25,10 +25,34 @@ fn hint_menu_pauses_input_and_cancel_preserves_choices() {
   app.set_window_active(false);
   app.set_window_active(true);
   assert!(!app.accepts_guesses());
+  assert_eq!(
+    app.radar_elapsed(now + Duration::from_secs(5)),
+    Some(Duration::from_secs(1))
+  );
   app.close_hint_menu(now + Duration::from_secs(5));
+  assert_eq!(
+    app.radar_elapsed(now + Duration::from_secs(6)),
+    Some(Duration::from_secs(2))
+  );
   assert_eq!(round(&app).current_buttons(), choices);
   assert_eq!(app.mission().unwrap().hint(), None);
   assert!(app.accepts_guesses());
+}
+
+#[test]
+fn tutorial_radar_sweeps_during_explanations_without_spending_mission_time() {
+  let mut app = app();
+  assert!(app.start_tutorial(false));
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  app.tutorial_next(now);
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Radar));
+  let later = now + Duration::from_secs(2);
+  assert_eq!(
+    app.radar_elapsed(later).unwrap() - app.radar_elapsed(now).unwrap(),
+    Duration::from_secs(2)
+  );
+  assert_eq!(app.mission().unwrap().elapsed(later), Duration::ZERO);
 }
 
 #[test]

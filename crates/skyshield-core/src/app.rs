@@ -751,6 +751,16 @@ impl AppState {
       }
   }
 
+  pub fn radar_elapsed(&self, now: Instant) -> Option<Duration> {
+    let mission = self.mission()?;
+    // Demonstrate the sweep during tutorial explanations without spending mission time.
+    if self.on_mission_screen() && !self.tutorial_allows_play() {
+      Some(now.saturating_duration_since(self.phase_started))
+    } else {
+      Some(mission.elapsed(now))
+    }
+  }
+
   pub fn mission_needs_frame(&self) -> bool {
     self.on_mission_screen()
       && self.mission().is_some_and(|mission| match mission.phase() {

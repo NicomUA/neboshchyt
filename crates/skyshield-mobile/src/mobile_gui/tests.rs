@@ -268,6 +268,11 @@ fn help_button_opens_paused_menu_and_system_back_restores_focus(cx: &mut gpui::T
     assert!(!game.app.mission().unwrap().is_running());
     assert!(game.hint_menu_focus.is_focused(window));
   });
+  let panel = visual
+    .debug_bounds("mission-help-panel")
+    .expect("help panel");
+  assert!(panel.left() >= px(12.0) && panel.right() <= px(308.0));
+  assert!(panel.top() >= px(8.0) && panel.bottom() <= px(600.0));
 
   visual.update(|window, cx| {
     host.update(cx, |game, cx| assert!(game.system_back(window, cx)));

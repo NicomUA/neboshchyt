@@ -363,7 +363,9 @@ impl SkyShieldApp {
   }
 
   fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+    if self.app.hint_menu_open()
+      || matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed)
+    {
       return;
     }
     if self.app.transition.is_some() {
@@ -674,6 +676,7 @@ impl Render for SkyShieldApp {
       }
     }
     let animate = matches!(self.app.screen, Screen::Playing)
+      && !self.app.hint_menu_open()
       && self
         .app
         .mission()
@@ -682,10 +685,11 @@ impl Render for SkyShieldApp {
     if self.app.mission_needs_frame() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
-    if self
-      .app
-      .tutorial_step()
-      .is_some_and(|step| step != TutorialStep::Completed)
+    if !self.app.hint_menu_open()
+      && self
+        .app
+        .tutorial_step()
+        .is_some_and(|step| step != TutorialStep::Completed)
     {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }

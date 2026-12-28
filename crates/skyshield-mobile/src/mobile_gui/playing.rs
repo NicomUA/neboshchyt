@@ -1,8 +1,8 @@
 use super::*;
-use gpui_kit::component::{Disableable, button::Button};
+use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{BackButtonVariant, back_button};
 use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
-use skyshield_core::game::mission::Hint;
+use skyshield_components::mission_help;
 
 impl MobileSkyShield {
   pub(super) fn close_hint_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -31,24 +31,7 @@ impl MobileSkyShield {
       *self.hint_bounds.borrow_mut() = None;
     }
     let hint_bounds = self.hint_bounds.clone();
-    let hint_button = Button::new("hint-open")
-      .outline()
-      .size(px(44.0))
-      .flex_none()
-      .p(px(0.0))
-      .rounded(px(12.0))
-      .bg(rgb(palette.background))
-      .border_color(rgba(border_strong(palette.muted)))
-      .text_color(rgb(if hint_enabled {
-        palette.foreground
-      } else {
-        palette.muted
-      }))
-      .accessibility_label(t!("play.hint_button").to_string())
-      .tooltip(t!("play.hint_button").to_string())
-      .track_focus(&self.hint_trigger_focus)
-      .disabled(!hint_enabled)
-      .icon(mobile_icon(IconName::Zap))
+    let hint_button = mission_help::trigger(palette, hint_enabled, &self.hint_trigger_focus)
       .on_click(cx.listener(|this, _, window, cx| {
         if this.app.open_hint_menu(Instant::now()) {
           this.hint_menu_focus.focus(window, cx);
@@ -91,7 +74,10 @@ impl MobileSkyShield {
     let movement_time = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
     } else {
-      Some(mission.elapsed(Instant::now()).as_secs_f32())
+      self
+        .app
+        .radar_elapsed(Instant::now())
+        .map(|elapsed| elapsed.as_secs_f32())
     };
     let compact = height < 760.0;
     let gap = if compact { 8.0 } else { CONTENT_GAP };
@@ -228,99 +214,23 @@ impl MobileSkyShield {
     let Some(mission) = self.app.mission() else {
       return div().into_any_element();
     };
-    let first_available = [Hint::Scan, Hint::Time, Hint::Shots]
-      .into_iter()
-      .find(|hint| mission.hint_available(*hint));
-    let mut content = div()
-      .w_full()
-      .max_w(px(398.0))
-      .flex()
-      .flex_col()
-      .gap(px(12.0))
-      .child(
-        div()
-          .text_size(px(23.0))
-          .child(t!("play.hint_title").to_string()),
-      )
-      .child(t!("play.hint_description").to_string());
-    for (hint, id, icon, label, effect, reason) in [
-      (
-        Hint::Scan,
-        "hint-scan",
-        IconName::Scan,
-        t!("play.hint_scan").to_string(),
-        t!("play.hint_scan_effect").to_string(),
-        t!("play.hint_scan_unavailable").to_string(),
-      ),
-      (
-        Hint::Time,
-        "hint-time",
-        IconName::Clock,
-        t!("play.hint_time").to_string(),
-        String::new(),
-        t!("play.hint_time_unavailable").to_string(),
-      ),
-      (
-        Hint::Shots,
-        "hint-shots",
-        IconName::Crosshair,
-        t!("play.hint_shots").to_string(),
-        String::new(),
-        t!("play.hint_shots_unavailable").to_string(),
-      ),
-    ] {
-      if mission.is_tutorial() && hint != Hint::Scan {
-        continue;
-      }
-      let enabled = mission.hint_available(hint);
-      content = content.child(
-        Button::new(id)
-          .icon(mobile_icon(icon))
-          .label(label.clone())
-          .when(first_available == Some(hint), |button| {
-            button.track_focus(&self.hint_menu_focus)
-          })
-          .accessibility_label(if enabled {
-            label.clone()
-          } else {
-            format!("{label}. {reason}")
-          })
-          .disabled(!enabled)
-          .on_click(cx.listener(move |this, _, window, cx| {
-            if this.app.choose_hint(hint, Instant::now()) {
-              this.hint_menu_focus.focus(window, cx);
-              cx.notify();
-            }
-          })),
-      );
-      if !effect.is_empty() {
-        content = content.child(div().text_color(rgb(palette.muted)).child(effect));
-      }
-      if !enabled {
-        content = content.child(div().text_color(rgb(palette.muted)).child(reason));
-      }
-    }
-    content = content.child(
-      Button::new("hint-cancel")
-        .label(t!("common.cancel").to_string())
-        .when(first_available.is_none(), |button| {
-          button.track_focus(&self.hint_menu_focus)
-        })
-        .on_click(cx.listener(|this, _, window, cx| {
-          this.close_hint_menu(window, cx);
-        })),
-    );
-    div()
-      .id("hint-menu-scroll")
-      .size_full()
-      .min_h_0()
-      .overflow_y_scroll()
-      .bg(rgb(palette.background))
-      .p(px(16.0))
-      .flex()
-      .justify_center()
-      .child(content.flex_none())
-      .into_any_element()
+    let cancel = Button::new("hint-cancel").on_click(cx.listener(|this, _, window, cx| {
+      this.close_hint_menu(window, cx);
+    }));
+    mission_help::panel(
+      mission,
+      palette,
+      &self.hint_menu_focus,
+      cancel,
+      |hint, button| {
+        button.on_click(cx.listener(move |this, _, window, cx| {
+          if this.app.choose_hint(hint, Instant::now()) {
+            this.hint_menu_focus.focus(window, cx);
+            cx.notify();
+          }
+        }))
+      },
+    )
   }
 
   pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {

@@ -30,7 +30,10 @@ impl SkyShieldApp {
         .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
     };
 
-    if self.feedback.is_none() && !matches!(self.app.screen, Screen::Splash) {
+    if self.feedback.is_none()
+      && !self.app.hint_menu_open()
+      && !matches!(self.app.screen, Screen::Splash)
+    {
       actions = actions.child(
         title_pill("settings-btn")
           .child(Icon::new(IconName::Settings).size(px(16.0)))

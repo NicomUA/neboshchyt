@@ -34,10 +34,7 @@ mod settings;
 mod shell;
 mod stats;
 
-icon_assets!(
-  MobileIconAssets,
-  [Settings, ChevronDown, Zap, Scan, Clock, Crosshair]
-);
+icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
 
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
@@ -711,6 +708,7 @@ impl Render for MobileSkyShield {
       }
     }
     let animate = matches!(self.app.screen, Screen::Playing)
+      && !self.app.hint_menu_open()
       && self
         .app
         .mission()
@@ -719,10 +717,11 @@ impl Render for MobileSkyShield {
     if self.app.mission_needs_frame() || self.waiting_for_insets() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
-    if self
-      .app
-      .tutorial_step()
-      .is_some_and(|step| step != TutorialStep::Completed)
+    if !self.app.hint_menu_open()
+      && self
+        .app
+        .tutorial_step()
+        .is_some_and(|step| step != TutorialStep::Completed)
     {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }

@@ -349,6 +349,16 @@ pub fn radar(
       if let Ok(path) = beam.build() {
         window.paint_path(path, rgb(palette.accent).opacity(0.12));
       }
+      let leading_angle = sweep_angle + SWEEP_WIDTH;
+      let mut edge = PathBuilder::stroke(px(1.0));
+      edge.move_to(point(px(cx), px(cy)));
+      edge.line_to(point(
+        px((cx + radius * leading_angle.cos()).round()),
+        px((cy + radius * leading_angle.sin()).round()),
+      ));
+      if let Ok(path) = edge.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.65));
+      }
     },
   )
   .absolute()

@@ -466,9 +466,12 @@ fn help_keyboard_opens_and_escape_restores_focus_without_consuming_hint(cx: &mut
   visual.simulate_keystrokes("h");
   draw(&mut visual);
   window
-    .update(&mut visual, |game, window, _| {
+    .update(&mut visual, |game, window, cx| {
       assert!(game.app.hint_menu_open());
       assert!(game.hint_menu_focus.is_focused(window));
+      game.open_settings(window, cx);
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.app.transition.is_none());
     })
     .unwrap();
   visual.simulate_keystrokes("escape");
