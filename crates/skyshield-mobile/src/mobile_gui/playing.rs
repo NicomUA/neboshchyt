@@ -234,6 +234,7 @@ impl MobileSkyShield {
     };
     mission_help::panel(
       mission,
+      self.app.hint_unlocks(),
       palette,
       &self.hint_menu_focus,
       cx,
@@ -243,6 +244,25 @@ impl MobileSkyShield {
             this.hint_trigger_focus.focus(window, cx);
             cx.notify();
           }
+        }))
+      },
+      |achievement_id, button| {
+        button.on_click(cx.listener(move |this, _, _, cx| {
+          let started = Instant::now();
+          this.locked_hint_toast = Some((achievement_id, started));
+          cx.notify();
+          cx.spawn(async move |this, cx| {
+            cx.background_executor()
+              .timer(skyshield_core::achievements::NOTIFICATION_DURATION)
+              .await;
+            let _ = this.update(cx, |this, cx| {
+              if this.locked_hint_toast == Some((achievement_id, started)) {
+                this.locked_hint_toast = None;
+                cx.notify();
+              }
+            });
+          })
+          .detach();
         }))
       },
       |button| {
