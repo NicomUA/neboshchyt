@@ -1,7 +1,6 @@
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 
 use super::*;
-use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{BackButtonVariant, back_button};
 use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
 use skyshield_components::mission_help;
@@ -221,16 +220,10 @@ impl SkyShieldApp {
     let Some(mission) = self.app.mission() else {
       return div().into_any_element();
     };
-    let cancel = Button::new("hint-cancel").on_click(cx.listener(|this, _, window, cx| {
-      this.app.close_hint_menu(Instant::now());
-      window.focus(&this.hint_trigger_focus, cx);
-      cx.notify();
-    }));
     mission_help::panel(
       mission,
       palette,
       &self.hint_menu_focus,
-      cancel,
       cx,
       |hint, button| {
         button.on_click(cx.listener(move |this, _, window, cx| {

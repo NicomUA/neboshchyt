@@ -1,8 +1,9 @@
+use crate::controls::button::{ActionButtonStyle, action_button};
 use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
-use gpui::{AssetSource, FocusHandle, prelude::*, px, rgb, rgba, svg};
+use gpui::{AssetSource, FocusHandle, FontWeight, prelude::*, px, rgb, rgba, svg};
 use gpui_kit::assets::{IconName, icon_assets};
 use gpui_kit::component::{
-  Disableable,
+  Disableable, FocusableExt as _,
   button::{Button, ButtonCustomVariant, ButtonVariants as _},
 };
 use rust_i18n::t;
@@ -12,8 +13,8 @@ icon_assets!(HelpIcons, [Zap, Radar, Clock, Crosshair]);
 
 const TRIGGER_GROUP: &str = "hint-trigger";
 const TRIGGER_ICON: f32 = 24.0;
-const HINT_ICON: f32 = 72.0;
-const HINT_TILE_HEIGHT: f32 = 112.0;
+const HINT_ICON: f32 = 64.0;
+const HINT_TILE_HEIGHT: f32 = 126.0;
 const HINT_TILE_MIN_WIDTH: f32 = 92.0;
 const ZAP_FILLED: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg>"#;
 
@@ -48,6 +49,7 @@ pub fn trigger(palette: GuiPalette, enabled: bool, focus: &FocusHandle, cx: &gpu
     .flex_none()
     .p(px(0.0))
     .rounded(px(12.0))
+    .focus_ring(false)
     .when(enabled, |button| button.cursor_pointer())
     .accessibility_label(label.clone())
     .tooltip(label)
@@ -84,12 +86,11 @@ pub fn panel(
   mission: &MissionState,
   palette: GuiPalette,
   focus: &FocusHandle,
-  cancel: Button,
   cx: &gpui::App,
   mut on_choose: impl FnMut(Hint, Button) -> Button,
 ) -> gpui::AnyElement {
   let mut focused = false;
-  let mut choices = gpui::div().flex().gap(px(8.0));
+  let mut choices = gpui::div().flex().items_stretch().gap(px(8.0));
   for (hint, id, symbol, label, reason) in [
     (
       Hint::Scan,
@@ -157,7 +158,7 @@ pub fn panel(
         })
         .child(
           gpui::div()
-            .size(px(46.0))
+            .size(px(40.0))
             .flex()
             .items_center()
             .justify_center()
@@ -170,7 +171,7 @@ pub fn panel(
             })
             .child(
               gpui::div()
-                .size(px(22.0))
+                .size(px(20.0))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -182,7 +183,7 @@ pub fn panel(
                 })
                 .child(
                   gpui::div()
-                    .size(px(6.0))
+                    .size(px(5.0))
                     .rounded_full()
                     .bg(rgb(color))
                     .when(enabled, |dot| {
@@ -218,8 +219,8 @@ pub fn panel(
             .py(px(1.0))
             .rounded(px(5.0))
             .bg(rgb(palette.surface))
-            .text_size(px(12.0))
-            .font_weight(gpui::FontWeight::BOLD)
+            .text_size(px(11.0))
+            .font_weight(FontWeight::BOLD)
             .text_color(rgb(if enabled {
               palette.foreground
             } else {
@@ -239,8 +240,9 @@ pub fn panel(
       .flex_1()
       .min_w(px(HINT_TILE_MIN_WIDTH))
       .h(px(HINT_TILE_HEIGHT))
-      .p(px(0.0))
-      .rounded(px(12.0))
+      .p(px(8.0))
+      .rounded(px(14.0))
+      .focus_ring(false)
       .when(enabled, |button| button.cursor_pointer())
       .accessibility_label(name.clone())
       .tooltip(name)
@@ -250,9 +252,11 @@ pub fn panel(
           .relative()
           .size_full()
           .flex()
+          .flex_col()
           .items_center()
           .justify_center()
-          .rounded(px(12.0))
+          .gap(px(6.0))
+          .rounded(px(14.0))
           .bg(fill)
           .border_1()
           .border_color(border)
@@ -263,7 +267,18 @@ pub fn panel(
                 .border_color(rgb(palette.accent))
             })
           })
-          .child(icon),
+          .child(icon)
+          .child(
+            gpui::div()
+              .max_w_full()
+              .text_size(px(12.0))
+              .font_weight(FontWeight::SEMIBOLD)
+              .text_align(gpui::TextAlign::Center)
+              .when(enabled, |caption| {
+                caption.group_hover(id, |style| style.text_color(rgb(palette.foreground)))
+              })
+              .child(label),
+          ),
       );
     if enabled && !focused {
       button = button.track_focus(focus);
@@ -313,12 +328,13 @@ pub fn panel(
             .child(choices),
         )
         .child(
-          cancel
-            .ghost()
-            .min_h(px(44.0))
-            .label(t!("common.cancel").to_string())
-            .text_color(rgb(palette.foreground))
-            .when(!focused, |cancel| cancel.track_focus(focus)),
+          action_button(
+            "hint-cancel",
+            t!("common.cancel").to_string(),
+            ActionButtonStyle::dialog(palette).hover_border(palette.accent),
+          )
+          .min_h(px(44.0))
+          .when(!focused, |cancel| cancel.track_focus(focus)),
         ),
     )
     .into_any_element()
