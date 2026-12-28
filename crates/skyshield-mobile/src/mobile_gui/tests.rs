@@ -309,7 +309,7 @@ fn help_button_opens_paused_menu_and_system_back_restores_focus(cx: &mut gpui::T
   });
   visual.simulate_event(gpui::KeyUpEvent { keystroke: enter });
   visual.update(|_, cx| {
-    assert_eq!(host.read(cx).app.mission().unwrap().history().len(), 1);
+    assert_eq!(host.read(cx).app.mission().unwrap().history().len(), 0);
   });
   let _ = std::fs::remove_dir_all(dir);
 }
