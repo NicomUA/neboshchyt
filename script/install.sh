@@ -119,13 +119,13 @@ arch="$(uname -m)"
 case "$platform:$arch" in
   Linux:x86_64 | Linux:amd64)
     asset="$bin-linux"
-    desktop_asset="$app_id.desktop"
-    icon_asset="$app_id.png"
+    desktop_asset="$bin-linux.desktop"
+    icon_asset="$bin-linux.png"
     ;;
   Linux:aarch64 | Linux:arm64)
     asset="$bin-linux-arm64"
-    desktop_asset="$app_id.desktop"
-    icon_asset="$app_id.png"
+    desktop_asset="$bin-linux.desktop"
+    icon_asset="$bin-linux.png"
     ;;
   Darwin:arm64)
     asset="$bin-macos.zip"
