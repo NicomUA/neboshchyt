@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use skyshield_components::controls::button::{ActionButtonStyle, action_button};
 use skyshield_components::gui_theme::{MissionIcon, mission_icon};
 use skyshield_core::game::mission::MissionConfig;
@@ -307,6 +308,7 @@ impl MobileSkyShield {
             t!("profile.title").to_string(),
             mission_icon(MissionIcon::Patrol, 24.0, palette),
           )
+          .debug_selector(|| "home-profile".into())
           .on_click(cx.listener(|this, _, window, cx| {
             if matches!(this.app.screen, Screen::Splash) {
               this.finish_transition(cx);
@@ -320,6 +322,7 @@ impl MobileSkyShield {
             t!("leaderboard.title").to_string(),
             mission_icon(MissionIcon::Stats, 24.0, palette),
           )
+          .debug_selector(|| "home-leaderboard".into())
           .on_click(cx.listener(|this, _, _, cx| {
             if matches!(this.app.screen, Screen::Splash) {
               this.finish_transition(cx);
@@ -329,6 +332,7 @@ impl MobileSkyShield {
         ),
     );
 
+    let content = content.flex_none();
     let content = if wide {
       content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
     } else {
@@ -336,6 +340,21 @@ impl MobileSkyShield {
         .max_w(px(398.0))
         .min_h(px(mission_assets::MENU_MIN_HEIGHT))
     };
+    let scroll = div()
+      .id("menu-scroll")
+      .debug_selector(|| "home-scroll".into())
+      .relative()
+      .size_full()
+      .min_h_0()
+      .track_scroll(&self.menu_scroll)
+      .overflow_y_scroll()
+      .flex()
+      .flex_col()
+      .items_center()
+      .px(px(12.0))
+      .pt(px(mission_assets::MENU_TOP))
+      .pb(px(16.0))
+      .child(content);
     let content = div()
       .flex_1()
       .min_h_0()
@@ -344,20 +363,12 @@ impl MobileSkyShield {
       .flex_col()
       .child(
         div()
-          .id("menu-scroll")
-          .debug_selector(|| "home-scroll".into())
+          .relative()
           .flex_1()
-          .w_full()
           .min_h_0()
-          .track_scroll(&self.menu_scroll)
-          .overflow_y_scroll()
-          .flex()
-          .flex_col()
-          .items_center()
-          .px(px(12.0))
-          .pt(px(mission_assets::MENU_TOP))
-          .pb(px(16.0))
-          .child(content),
+          .w_full()
+          .child(scroll)
+          .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Always)),
       )
       .child(
         div()

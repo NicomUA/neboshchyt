@@ -1490,6 +1490,65 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
+fn home_profile_and_leaderboard_are_reachable_by_scrolling(cx: &mut gpui::TestAppContext) {
+  use super::MobileSkyShield;
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("home-profile-scroll");
+  let viewport = size(px(393.0), px(763.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let app = test_state(settings, stats);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let scroll = visual.debug_bounds("home-scroll").expect("scroll area");
+  let footer = visual.debug_bounds("home-footer").expect("home footer");
+  let profile = visual.debug_bounds("home-profile").expect("profile button");
+  let leaderboard = visual
+    .debug_bounds("home-leaderboard")
+    .expect("leaderboard button");
+  assert_eq!(profile.top(), leaderboard.top());
+  assert!(profile.right() <= leaderboard.left());
+  assert!(profile.bottom() <= footer.bottom());
+  assert!(leaderboard.bottom() <= footer.bottom());
+  let max_offset = window
+    .update(cx, |game, _, _| game.menu_scroll.max_offset().y)
+    .unwrap();
+  assert!(
+    max_offset > px(0.0),
+    "menu scroll should overflow when content exceeds narrow viewport"
+  );
+  window
+    .update(cx, |game, _, cx| {
+      game
+        .menu_scroll
+        .set_offset(gpui::point(px(0.0), -max_offset));
+      cx.notify();
+    })
+    .unwrap();
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let profile = visual.debug_bounds("home-profile").expect("profile button");
+  let leaderboard = visual
+    .debug_bounds("home-leaderboard")
+    .expect("leaderboard button");
+  assert!(
+    profile.top() >= scroll.top() && profile.bottom() <= scroll.bottom(),
+    "profile: {profile:?}, scroll: {scroll:?}"
+  );
+  assert!(
+    leaderboard.top() >= scroll.top() && leaderboard.bottom() <= scroll.bottom(),
+    "leaderboard: {leaderboard:?}, scroll: {scroll:?}"
+  );
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppContext) {
   use super::{AppState, Level, MobileSkyShield, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
