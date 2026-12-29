@@ -146,10 +146,9 @@ impl DisplayMode {
     // Detailed ASCII sprites when the terminal has room; otherwise compact badges.
     if !self.unicode {
       let ascii_columns = (width + 1) / (ASCII_WIDTH + 1);
-      if ascii_columns > 0 {
+      if ascii_columns > 0 && rows >= targets.len().div_ceil(ascii_columns) * (ASCII_HEIGHT + 1) {
         return targets
           .chunks(ascii_columns)
-          .take(rows)
           .flat_map(|group| self.ascii_rows(group))
           .collect();
       }

@@ -657,6 +657,14 @@ impl MissionState {
     self.round.buttons = self.round.build_buttons_with(count, &mut self.rng);
   }
 
+  pub fn finished_outcome(&self) -> Option<Outcome> {
+    match self.phase {
+      Phase::Finished(outcome) => Some(outcome),
+      Phase::HitFeedback => self.hit_outcome(),
+      Phase::Playing => None,
+    }
+  }
+
   pub(crate) fn hit_outcome(&self) -> Option<Outcome> {
     if self.phase != Phase::HitFeedback {
       return None;

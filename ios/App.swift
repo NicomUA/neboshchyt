@@ -105,7 +105,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    guess_game_sonar_ios_set_haptic(guessGameSonarIosHaptic)
+    skyshield_game_ios_set_haptic(guessGameSonarIosHaptic)
     skyshield_game_ios_set_orientation_callbacks(isTablet, setTabletOrientation)
     skyshield_game_ios_set_notification_callback(setDailyNotification)
     return true

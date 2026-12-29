@@ -5,5 +5,6 @@ pub mod app;
 pub mod audio;
 pub mod feedback;
 pub mod game;
+pub mod leaderboard;
 pub mod settings;
 pub mod tutorial;

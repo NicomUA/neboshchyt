@@ -44,7 +44,7 @@ impl Mission {
 
   pub(super) fn handle_key(&mut self, code: KeyCode, now: Instant) -> Option<Cue> {
     match code {
-      KeyCode::Char(ch) if ch.is_ascii_digit() => self.input.push(ch),
+      KeyCode::Char(ch) if ch.is_ascii_digit() && self.input.len() < 3 => self.input.push(ch),
       KeyCode::Backspace => {
         self.input.pop();
       }

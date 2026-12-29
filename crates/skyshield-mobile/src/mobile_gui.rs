@@ -27,9 +27,11 @@ use std::time::Instant;
 use skyshield_components::{mission_assets, volume};
 
 mod achievements;
+mod leaderboard;
 mod menu;
 mod modals;
 mod playing;
+mod profile;
 mod settings;
 mod shell;
 mod stats;
@@ -74,6 +76,7 @@ pub struct MobileSkyShield {
   menu_frame: Option<Instant>,
   toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
   locked_hint_toast: Option<(skyshield_core::achievements::AchievementId, Instant)>,
+  toast: Option<skyshield_components::toast::Toast>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   ambient_track_picker: Entity<settings::AmbientTrackPicker>,
@@ -81,6 +84,8 @@ pub struct MobileSkyShield {
   time_slider: Entity<gpui_kit::base::slider::SliderState>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
+  profile_form: Option<skyshield_components::screens::profile::ProfileFormState>,
+  leaderboard: skyshield_components::screens::leaderboard::LeaderboardViewState,
   code_input: Entity<gpui_kit::base::input::InputState>,
   code_error: Option<skyshield_core::game::daily::CodeError>,
   daily_done_modal: bool,
@@ -200,12 +205,15 @@ impl MobileSkyShield {
       menu_frame: None,
       toast_scheduled: None,
       locked_hint_toast: None,
+      toast: None,
       palette_transition: None,
       language_picker,
       ambient_track_picker,
       movement_picker,
       time_slider,
       confirm_stats_reset: false,
+      profile_form: None,
+      leaderboard: Default::default(),
       code_input,
       code_error: None,
       daily_done_modal: false,
@@ -465,6 +473,22 @@ impl MobileSkyShield {
       screen.update(cx, |screen, cx| screen.request_close(cx));
     } else if self.confirm_stats_reset {
       self.confirm_stats_reset = false;
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_restore_form)
+    {
+      if let Some(form) = &mut self.profile_form {
+        form.show_restore_form = false;
+      }
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_rename_form)
+    {
+      if let Some(form) = &mut self.profile_form {
+        form.show_rename_form = false;
+      }
       cx.notify();
     } else if self.app.tutorial_offer_pending() {
       self.app.dismiss_tutorial_offer();
@@ -479,7 +503,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
       match self.app.screen {
         Screen::Settings => self.close_settings(cx),
-        Screen::Stats | Screen::CustomSetup(_) => self.show_menu(cx),
+        Screen::Stats | Screen::Profile | Screen::Leaderboard | Screen::CustomSetup(_) => {
+          self.show_menu(cx)
+        }
         Screen::Splash | Screen::Menu { .. } | Screen::Playing => return false,
       }
     }
@@ -495,6 +521,9 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     let accepted = self.app.guess(number).is_some();
+    if accepted {
+      self.maybe_submit_mission(cx);
+    }
     cx.notify();
     accepted
   }
@@ -988,6 +1017,18 @@ impl Render for MobileSkyShield {
 
     if self.confirm_stats_reset {
       app = app.child(self.render_stats_reset_modal(palette, cx));
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_restore_form)
+    {
+      app = app.child(self.render_restore_modal(palette, cx));
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_rename_form)
+    {
+      app = app.child(self.render_rename_modal(palette, cx));
     } else if self.daily_done_modal {
       app = app.child(self.render_daily_done_modal(palette, cx));
     }
@@ -1000,6 +1041,15 @@ impl Render for MobileSkyShield {
           .right(px(12.0 + right))
           .max_w(px(300.0))
           .child(achievements::toast(id, palette)),
+      );
+    } else if let Some(msg) = self.toast.as_ref().filter(|t| t.is_active(now)) {
+      app = app.child(
+        div()
+          .absolute()
+          .top(px(top_pad))
+          .right(px(12.0 + right))
+          .max_w(px(300.0))
+          .child(skyshield_components::toast::message_toast(msg, palette)),
       );
     } else if let Some((id, started)) = self.locked_hint_toast
       && now.saturating_duration_since(started)

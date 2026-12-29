@@ -5,7 +5,7 @@ Sky Shield (`NicomUA/neboshchyt`) is a radar-themed number-guessing game: deskto
 ## Working rules
 
 - If stuck, ask the user; don't guess. Use `rg` when available.
-- Before writing, reviewing, refactoring, or localizing code, load `skyshield-conventions` with the skill tool and follow its naming, error handling, UI, localization, and test conventions. Use the skill tool for other matching `.agents/skills/<name>/SKILL.md` files too.
+- Follow `.agents/rules/*.md` for naming, error handling, UI, localization, and test conventions. Use the skill tool for matching `.agents/skills/<name>/SKILL.md` files.
 - Parallelize independent research, test/build investigations, and isolated work. Keep write scopes/worktrees separate; never share the index. One agent owns staging and commits; coordinate before resetting, amending, or committing another agent's work.
 - Use existing patterns, avoid unnecessary dependencies, and comment only intent, constraints, or tradeoffs. Run `cargo fmt` (2 spaces) and keep Clippy clean. Use behavioral `snake_case` test names; keep short suites inline at the bottom, longer ones in `<module>/tests.rs` (crate root: `src/tests.rs`).
 
@@ -25,13 +25,14 @@ One `Cargo.lock`; `[workspace.package]` owns version and Rust edition (`2024`). 
 ## Gameplay and UI contracts
 
 - Code defines current behavior; the approved НЕБОЩИТ handoff, not old Sonar, defines visual acceptance. For desktop/mobile UI changes or reviews, follow [UI_STYLE_GUIDE.md](.agents/UI_STYLE_GUIDE.md) for all eight states, read `docs/design/DESIGN_HANDOFF.md`, inspect `docs/design/final/*.png`, and use `assets/neboshchyt/theme/layout_tokens.json`. CLI has its own presentation.
+- Always reuse shared UI components from `crates/skyshield-components` (`controls/`, `screens/`, etc.) instead of styling ad-hoc replacements in screens/frontends. If a needed component or variant is missing there, stop and ask the user before inventing a local one.
 - Preserve tested presets in `crates/skyshield-core/src/game/mission.rs` unless asked to rebalance (range / targets / shared attempts / seconds): Easy `1–10 / 1 / unlimited / untimed`; Medium `1–50 / 3 / 24 / 180`; Hard `1–100 / 5 / 15 / 120`; Extreme `1–250 / 10 / 30 / 120`. Custom capacity: 48.
 - GUI choices always include the secret and sample the original range: Easy 10, Medium/Hard/Extreme 20, Custom 10 or 20 if the range spans at least 50. Wrong guesses reshuffle without shrinking the count. Repeated wrong guesses cost an extra attempt on Hard/Extreme; history resets per target. Active-range indicators don't filter choices. Non-Training GUI missions allow one hint per mission; ordinary Training hides hints, and the tutorial offers Scan only. CLI has no hint menu and accepts any number in range.
 - Mission selection enters Playing immediately, with no intro screen, phase, or timer. Start the clock after the first rendered active frame; splash is cold-start only. Keep transitions nonblocking: fades 190 ms, panels 170 ms, Home ↔ Gameplay radar morph 600 ms.
 
 ## Localization and settings
 
-- All in-app copy uses flat dotted `rust_i18n` keys; keep key sets identical across `en`, `uk`, `fr`, `es`, `pl`. `sys-locale` detects OS locale; unknown locales and `rust_i18n` fall back to `en`. Prefer `Label: N`; localize display only, keeping persisted keys canonical (`Level::stat_key()`, `"Custom"`).
+- All in-app copy uses flat dotted `rust_i18n` keys living in `crates/skyshield-locales` (`locales/*.yml`); never hardcode user-facing copy elsewhere. Keep key sets identical across `en`, `uk`, `fr`, `es`, `pl`. `sys-locale` detects OS locale; unknown locales and `rust_i18n` fall back to `en`. Prefer `Label: N`; localize display only, keeping persisted keys canonical (`Level::stat_key()`, `"Custom"`).
 - Store settings and `missions.json` in `~/.skyshield-game/` (respect `$XDG_DATA_HOME`); migrate `~/.guess-game/` once. Keep `missions.json` separate from old `stats.json`; don't import aggregates.
 - `language: null` follows OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (OS), with Dark/Light overrides. Preserve settings capabilities across frontends and shared GUI design; audio must degrade gracefully.
 - Launcher/package labels: **НЕБОЩИТ** in Ukrainian, **Sky Shield** otherwise. Don't use localized labels for executable names, bundle paths, or IDs.

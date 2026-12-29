@@ -33,6 +33,8 @@ pub enum Screen {
   Menu { selected: usize },
   Playing,
   Stats,
+  Profile,
+  Leaderboard,
   CustomSetup(MissionConfig),
   Settings,
 }
@@ -212,7 +214,7 @@ impl Transition {
     // Settings may open over Stats, so Back should retreat one layer.
     let depth = |screen: &Screen| match screen {
       Screen::Settings => 2,
-      Screen::Stats | Screen::CustomSetup(_) => 1,
+      Screen::Stats | Screen::Profile | Screen::Leaderboard | Screen::CustomSetup(_) => 1,
       _ => 0,
     };
     match depth(&self.target).cmp(&depth(source)) {
@@ -325,6 +327,8 @@ pub struct AppState {
   guess_effect: Option<GuessEffect>,
   pub stats: MissionStats,
   pub achievements: crate::achievements::Achievements,
+  pub profile: Option<crate::leaderboard::PlayerProfile>,
+  profile_path: Option<PathBuf>,
   stats_path: Option<PathBuf>,
   audio: Audio,
   audio_active: bool,
@@ -370,6 +374,12 @@ impl AppState {
         .map(crate::achievements::path_for_stats),
       &stats,
     );
+    let profile_path = stats_path
+      .as_deref()
+      .map(crate::leaderboard::path_for_stats);
+    let profile = profile_path
+      .as_deref()
+      .and_then(crate::leaderboard::load_profile);
 
     Self {
       screen: start_screen,
@@ -384,6 +394,8 @@ impl AppState {
       guess_effect: None,
       stats,
       achievements,
+      profile,
+      profile_path,
       stats_path,
       audio: Audio::default(),
       audio_active: false,
@@ -404,6 +416,26 @@ impl AppState {
 
   pub fn mission(&self) -> Option<&MissionState> {
     self.mission.as_ref()
+  }
+
+  pub fn set_profile(&mut self, profile: crate::leaderboard::PlayerProfile) {
+    if let Some(path) = &self.profile_path {
+      crate::leaderboard::save_profile(path, &profile);
+    }
+    self.profile = Some(profile);
+  }
+
+  pub fn clear_profile(&mut self) {
+    if let Some(path) = &self.profile_path {
+      crate::leaderboard::delete_profile(path);
+    }
+    self.profile = None;
+  }
+
+  pub fn save_profile(&self) {
+    if let (Some(path), Some(profile)) = (&self.profile_path, &self.profile) {
+      crate::leaderboard::save_profile(path, profile);
+    }
   }
 
   pub fn start_game(&mut self, level: Level, animate: bool) {
@@ -1160,20 +1192,6 @@ pub fn mission_attempts(mission: &MissionState) -> String {
 
 pub fn mission_hits(mission: &MissionState) -> String {
   format!("◎ {} / {}", mission.hits(), mission.config().target_count)
-}
-
-pub fn difficulty_meta(level: Level) -> String {
-  let config = MissionConfig::preset(level);
-  let tries = config
-    .attempt_budget
-    .map_or_else(|| "∞".into(), |n| n.to_string());
-  format!(
-    "{}–{} · ◎ {} · {}: {tries}",
-    config.min,
-    config.max,
-    config.target_count,
-    t!("play.guesses")
-  )
 }
 
 #[cfg(test)]

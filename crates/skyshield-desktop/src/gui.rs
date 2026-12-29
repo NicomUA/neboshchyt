@@ -13,9 +13,11 @@ use std::rc::Rc;
 use std::time::Instant;
 
 mod achievements;
+mod leaderboard;
 mod menu;
 mod modals;
 mod playing;
+mod profile;
 mod settings;
 mod shell;
 mod stats;
@@ -72,6 +74,7 @@ pub struct SkyShieldApp {
   menu_frame: Option<Instant>,
   toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
   locked_hint_toast: Option<(skyshield_core::achievements::AchievementId, Instant)>,
+  toast: Option<skyshield_components::toast::Toast>,
   initial_level: Option<Level>,
   initial_daily: bool,
   initial_seed: Option<String>,
@@ -87,6 +90,8 @@ pub struct SkyShieldApp {
   time_slider: Entity<gpui_kit::base::slider::SliderState>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
+  profile_form: Option<skyshield_components::screens::profile::ProfileFormState>,
+  leaderboard: skyshield_components::screens::leaderboard::LeaderboardViewState,
   focus_handle: FocusHandle,
   hint_trigger_focus: FocusHandle,
   hint_menu_focus: FocusHandle,
@@ -138,6 +143,7 @@ impl SkyShieldApp {
       menu_frame: None,
       toast_scheduled: None,
       locked_hint_toast: None,
+      toast: None,
       initial_level,
       initial_daily: false,
       initial_seed: None,
@@ -152,6 +158,8 @@ impl SkyShieldApp {
       movement_picker,
       time_slider,
       confirm_stats_reset: false,
+      profile_form: None,
+      leaderboard: Default::default(),
       focus_handle: cx.focus_handle(),
       hint_trigger_focus: cx.focus_handle().tab_stop(true),
       hint_menu_focus: cx.focus_handle().tab_stop(true),
@@ -174,7 +182,9 @@ impl SkyShieldApp {
       candidates_bounds: Rc::new(RefCell::new(None)),
     };
     cx.observe_window_activation(window, |this, window, cx| {
-      this.app.set_window_active(window.is_window_active());
+      let active = window.is_window_active();
+      this.app.set_window_active(active);
+      this.app.audio_active(active);
       cx.notify();
     })
     .detach();
@@ -202,9 +212,10 @@ impl SkyShieldApp {
           cx,
         );
         this.volume_sliders = Self::volume_sliders(&app, cx);
-        app.set_window_active(window.is_window_active());
+        let active = window.is_window_active();
+        app.set_window_active(active);
         app.achievements.record_launch();
-        app.audio_active(true);
+        app.audio_active(active);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -380,6 +391,9 @@ impl SkyShieldApp {
     }
     let accepted = self.app.guess(number).is_some();
     if accepted {
+      self.maybe_submit_mission(cx);
+    }
+    if accepted {
       self.candidate_selected = None;
     }
     cx.notify();
@@ -517,6 +531,32 @@ impl SkyShieldApp {
       }
       return;
     }
+    if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_restore_form)
+    {
+      if key == "escape" {
+        if let Some(form) = &mut self.profile_form {
+          form.show_restore_form = false;
+        }
+        cx.notify();
+      }
+      return;
+    }
+    if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_rename_form)
+    {
+      if key == "escape" {
+        if let Some(form) = &mut self.profile_form {
+          form.show_rename_form = false;
+        }
+        cx.notify();
+      }
+      return;
+    }
 
     if self.confirm_quit {
       match key {
@@ -581,7 +621,11 @@ impl SkyShieldApp {
     if key == "escape" {
       match self.app.screen {
         Screen::Settings => self.close_settings(window, cx),
-        Screen::Playing | Screen::Stats | Screen::CustomSetup(_) => {
+        Screen::Playing
+        | Screen::Stats
+        | Screen::Profile
+        | Screen::Leaderboard
+        | Screen::CustomSetup(_) => {
           self.show_menu(window, cx);
         }
         Screen::Splash => {}
@@ -671,7 +715,12 @@ impl SkyShieldApp {
           }
         }
       }
-      Screen::Splash | Screen::Settings | Screen::Stats | Screen::CustomSetup(_) => {}
+      Screen::Splash
+      | Screen::Settings
+      | Screen::Stats
+      | Screen::Profile
+      | Screen::Leaderboard
+      | Screen::CustomSetup(_) => {}
     }
   }
 }
@@ -969,6 +1018,18 @@ impl Render for SkyShieldApp {
       root = root.child(self.render_quit_modal(palette, cx));
     } else if self.confirm_stats_reset {
       root = root.child(self.render_stats_reset_modal(palette, cx));
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_restore_form)
+    {
+      root = root.child(self.render_restore_modal(palette, cx));
+    } else if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_rename_form)
+    {
+      root = root.child(self.render_rename_modal(palette, cx));
     } else if self.daily_done_modal {
       root = root.child(self.render_daily_done_modal(palette, cx));
     }
@@ -981,6 +1042,15 @@ impl Render for SkyShieldApp {
           .right(px(12.0))
           .max_w(px(300.0))
           .child(achievements::toast(id, palette)),
+      );
+    } else if let Some(msg) = self.toast.as_ref().filter(|t| t.is_active(now)) {
+      root = root.child(
+        div()
+          .absolute()
+          .top(px(50.0))
+          .right(px(12.0))
+          .max_w(px(300.0))
+          .child(skyshield_components::toast::message_toast(msg, palette)),
       );
     } else if let Some((id, started)) = self.locked_hint_toast
       && now.saturating_duration_since(started)

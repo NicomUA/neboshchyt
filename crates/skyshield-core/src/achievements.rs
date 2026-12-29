@@ -158,6 +158,38 @@ impl Achievements {
   pub fn is_unlocked(&self, id: AchievementId) -> bool {
     self.progress.unlocked.contains(&id)
   }
+  pub fn unlocked_ids(&self) -> Vec<String> {
+    let mut ids: Vec<String> = self
+      .progress
+      .unlocked
+      .iter()
+      .map(|id| id.id().to_owned())
+      .collect();
+    ids.sort();
+    ids
+  }
+  pub fn restore_from_server(
+    &mut self,
+    hits: usize,
+    victories: usize,
+    missions_completed: usize,
+    achievements: &[String],
+  ) {
+    self.progress.hits = hits;
+    self.progress.victories = victories;
+    self.progress.missions_completed = missions_completed;
+    self.progress.unlocked.clear();
+    for raw in achievements {
+      if let Some(id) = AchievementId::ALL.into_iter().find(|id| id.id() == raw) {
+        self.progress.unlocked.insert(id);
+      }
+    }
+    self.queue.clear();
+    self.displayed = None;
+    if let Some(path) = &self.path {
+      crate::settings::write_json_reset(path, &self.progress);
+    }
+  }
   pub fn launches(&self) -> usize {
     self.progress.launches
   }
