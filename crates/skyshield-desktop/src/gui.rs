@@ -73,6 +73,12 @@ pub struct SkyShieldApp {
   toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
   locked_hint_toast: Option<(skyshield_core::achievements::AchievementId, Instant)>,
   initial_level: Option<Level>,
+  initial_daily: bool,
+  initial_seed: Option<String>,
+  code_input: Entity<gpui_kit::base::input::InputState>,
+  code_error: Option<skyshield_core::game::daily::CodeError>,
+  daily_done_modal: bool,
+  copied_at: Option<Instant>,
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
@@ -121,6 +127,8 @@ impl SkyShieldApp {
       app.settings.theme.unwrap_or_default(),
       Theme::global(cx).is_dark(),
     );
+    let code_input =
+      cx.new(|cx| gpui_kit::base::input::InputState::new(window, cx).placeholder("XXXX-XXXX-XXXX"));
     let this = Self {
       volume_sliders: Self::volume_sliders(&app, cx),
       app,
@@ -131,6 +139,12 @@ impl SkyShieldApp {
       toast_scheduled: None,
       locked_hint_toast: None,
       initial_level,
+      initial_daily: false,
+      initial_seed: None,
+      code_input,
+      code_error: None,
+      daily_done_modal: false,
+      copied_at: None,
       palette,
       palette_transition: None,
       language_picker,
@@ -217,6 +231,53 @@ impl SkyShieldApp {
     self.app.request_start_game(level, true);
     window.focus(&self.focus_handle, cx);
     cx.notify();
+  }
+
+  pub fn set_launch_options(&mut self, daily: bool, seed: Option<String>) {
+    self.initial_daily = daily;
+    self.initial_seed = seed;
+  }
+
+  fn start_daily(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    if self.app.daily_record_today().is_some() {
+      self.daily_done_modal = true;
+      cx.notify();
+      return;
+    }
+    self.reset_playing_view();
+    self.app.start_daily(true);
+    window.focus(&self.focus_handle, cx);
+    cx.notify();
+  }
+
+  fn start_by_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    let code = self.code_input.read(cx).value().to_string();
+    match self.app.start_by_code(&code, true) {
+      Ok(()) => {
+        self.code_error = None;
+        self.reset_playing_view();
+        window.focus(&self.focus_handle, cx);
+      }
+      Err(err) => {
+        self.code_error = Some(err);
+      }
+    }
+    cx.notify();
+  }
+
+  fn copy_share_text(&mut self, text: String, cx: &mut Context<Self>) {
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+    self.copied_at = Some(Instant::now());
+    cx.notify();
+  }
+
+  fn report_copied(&self) -> bool {
+    self
+      .copied_at
+      .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
   }
 
   fn accept_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -649,11 +710,17 @@ impl Render for SkyShieldApp {
         });
       }
     }
-    if matches!(self.app.screen, Screen::Menu { .. })
-      && self.app.transition.is_none()
-      && let Some(level) = self.initial_level.take()
-    {
-      self.app.request_start_game(level, true);
+    if matches!(self.app.screen, Screen::Menu { .. }) && self.app.transition.is_none() {
+      if let Some(code) = self.initial_seed.take() {
+        let _ = self.app.start_by_code(&code, true);
+      } else if self.initial_daily {
+        self.initial_daily = false;
+        if !self.app.start_daily(true) {
+          self.daily_done_modal = true;
+        }
+      } else if let Some(level) = self.initial_level.take() {
+        self.app.request_start_game(level, true);
+      }
     }
     if self.app.mission_needs_start() {
       let mission_id = self.app.mission().map(|mission| mission.id());
@@ -902,6 +969,8 @@ impl Render for SkyShieldApp {
       root = root.child(self.render_quit_modal(palette, cx));
     } else if self.confirm_stats_reset {
       root = root.child(self.render_stats_reset_modal(palette, cx));
+    } else if self.daily_done_modal {
+      root = root.child(self.render_daily_done_modal(palette, cx));
     }
 
     if let Some(id) = toast {

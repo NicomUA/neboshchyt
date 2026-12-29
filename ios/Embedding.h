@@ -5,6 +5,9 @@ void skyshield_game_ios_register_app(void);
 void guess_game_sonar_ios_set_haptic(void (*callback)(int));
 void skyshield_game_ios_set_orientation_callbacks(bool (*is_tablet)(void),
                                                   void (*apply)(int));
+void skyshield_game_ios_set_notification_callback(
+    void (*callback)(bool enabled, int hour, int minute, const char *title,
+                     const char *body));
 void skyshield_game_ios_set_preferences(bool dark, bool reduce_motion);
 void gpui_ios_set_embedded(void);
 void gpui_ios_run_demo(void);

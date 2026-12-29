@@ -410,6 +410,40 @@ impl AppState {
     self.start_mission(MissionConfig::preset(level), animate);
   }
 
+  /// Starts today's deterministic Daily Watch mission if not already completed today.
+  pub fn start_daily(&mut self, animate: bool) -> bool {
+    let today = crate::game::daily::utc_day_now();
+    if self.stats.daily_record(today).is_some() {
+      return false;
+    }
+    let Ok(mission) = MissionState::daily(today, MissionLimits::bundled()) else {
+      return false;
+    };
+    self.tutorial_step = None;
+    self.start_mission_state(mission, animate);
+    true
+  }
+
+  /// Starts a mission from an encoded share code (preset or custom + seed).
+  pub fn start_by_code(
+    &mut self,
+    code: &str,
+    animate: bool,
+  ) -> Result<(), crate::game::daily::CodeError> {
+    let mission = MissionState::from_code(code, MissionLimits::bundled())?;
+    self.tutorial_step = None;
+    self.start_mission_state(mission, animate);
+    Ok(())
+  }
+
+  pub fn daily_record_today(&self) -> Option<&crate::game::mission::MissionRecord> {
+    self.stats.daily_record(crate::game::daily::utc_day_now())
+  }
+
+  pub fn daily_streak_today(&self) -> usize {
+    self.stats.daily_streak(crate::game::daily::utc_day_now())
+  }
+
   /// Frontend entry point: offers the one-time tutorial before the first normal game.
   pub fn request_start_game(&mut self, level: Level, animate: bool) -> bool {
     if self.settings.tutorial_completed {
@@ -913,6 +947,12 @@ impl AppState {
   pub fn set_appearance(&mut self, appearance: AppearancePref) {
     self.settings.appearance = appearance;
     self.persist_settings();
+  }
+
+  pub fn toggle_daily_notifications(&mut self) -> bool {
+    self.settings.daily_notifications = !self.settings.daily_notifications;
+    self.persist_settings();
+    self.settings.daily_notifications
   }
 
   pub fn hint_unlocks(&self) -> HintUnlocks {

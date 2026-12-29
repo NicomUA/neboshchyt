@@ -2,6 +2,7 @@ use rand::RngExt;
 use rand::seq::SliceRandom;
 use rust_i18n::t;
 
+pub mod daily;
 pub mod mission;
 
 // Custom-range setup: every frontend steps through these so they cannot drift.

@@ -172,6 +172,33 @@ pub fn result_modal(
                 .child(attempts)
                 .children(clock),
             )
+            .child(
+              div()
+                .w_full()
+                .rounded(px(10.0))
+                .bg(rgba(with_alpha(palette.accent, 0x16)))
+                .border_1()
+                .border_color(border)
+                .px(px(12.0))
+                .py(px(6.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.0))
+                .child(
+                  div()
+                    .text_xs()
+                    .text_color(rgb(palette.muted))
+                    .child(t!("code.label").to_string()),
+                )
+                .child(
+                  div()
+                    .text_sm()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(palette.foreground))
+                    .child(mission.code()),
+                ),
+            )
             .child(actions),
         ),
     )

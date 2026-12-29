@@ -7,7 +7,7 @@ use gpui_kit::component::{
 
 use super::*;
 use skyshield_components::controls::{
-  button::{BackButtonVariant, back_button, tutorial_button},
+  button::{ActionButtonStyle, BackButtonVariant, action_button, back_button, tutorial_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
   segmented::SegmentedControl,
@@ -370,6 +370,10 @@ impl MobileSkyShield {
                       ("settings.sound_effects", self.app.settings.audio_enabled),
                       ("settings.vibration", self.app.settings.vibration_enabled),
                       ("settings.reduced_motion", self.app.settings.reduced_motion),
+                      (
+                        "settings.daily_notifications",
+                        self.app.settings.daily_notifications,
+                      ),
                     ] {
                       use skyshield_core::audio::Availability;
 
@@ -401,6 +405,9 @@ impl MobileSkyShield {
                           this.app.toggle_audio_setting(music);
                         } else if id == "settings.vibration" {
                           this.app.toggle_vibration_setting();
+                        } else if id == "settings.daily_notifications" {
+                          let next = this.app.toggle_daily_notifications();
+                          crate::notifications::apply(next);
                         } else {
                           this.app.settings.reduced_motion = !enabled;
                           this.app.persist_settings();
@@ -599,7 +606,56 @@ impl MobileSkyShield {
                 ),
               }),
           )
-          .child(start),
+          .child(start)
+          .child(
+            div()
+              .w_full()
+              .pt(px(12.0))
+              .mt(px(4.0))
+              .border_t_1()
+              .border_color(rgba(border_strong(palette.muted)))
+              .flex()
+              .flex_col()
+              .gap(px(8.0))
+              .child(
+                div()
+                  .text_xs()
+                  .font_weight(FontWeight::BOLD)
+                  .text_color(rgb(palette.muted))
+                  .child(t!("code.label").to_string()),
+              )
+              .child(
+                div()
+                  .flex()
+                  .items_center()
+                  .gap(px(8.0))
+                  .child(
+                    div()
+                      .flex_1()
+                      .min_w(px(0.0))
+                      .child(gpui_kit::base::input::Input::new(&self.code_input)),
+                  )
+                  .child(
+                    action_button(
+                      "m-custom-code-launch",
+                      t!("code.start").to_string(),
+                      ActionButtonStyle::compact(palette)
+                        .bg(palette.accent)
+                        .border(false)
+                        .text_color(on_fill_color(palette.accent)),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.start_by_code(cx))),
+                  ),
+              )
+              .when(self.code_error.is_some(), |el| {
+                el.child(
+                  div()
+                    .text_xs()
+                    .text_color(rgb(palette.hot))
+                    .child(t!("code.invalid").to_string()),
+                )
+              }),
+          ),
       )
       .into_any_element()
   }

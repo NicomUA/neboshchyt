@@ -110,8 +110,14 @@ pub struct Settings {
   #[serde(default)]
   pub reduced_motion: bool,
   #[serde(default)]
+  pub daily_notifications: bool,
+  #[serde(default)]
   pub tutorial_completed: bool,
 }
+
+/// Local device time for the daily reminder (middle of the 14:00–16:00 window).
+pub const DAILY_NOTIFICATION_HOUR: u8 = 15;
+pub const DAILY_NOTIFICATION_MINUTE: u8 = 0;
 
 const fn default_audio_enabled() -> bool {
   true
@@ -142,6 +148,7 @@ impl Default for Settings {
       music_volume: default_music_volume(),
       effects_volume: default_effects_volume(),
       reduced_motion: false,
+      daily_notifications: false,
       tutorial_completed: false,
     }
   }

@@ -113,6 +113,129 @@ public final class MainActivity extends GpuiInputActivity {
     });
   }
 
+  private static final int NOTIFICATION_PERMISSION_REQUEST = 1501;
+  private int pendingNotifyHour = 15;
+  private int pendingNotifyMinute = 0;
+  private String pendingNotifyTitle = "";
+  private String pendingNotifyBody = "";
+
+  public void setDailyNotification(
+    boolean enabled,
+    int hour,
+    int minute,
+    String title,
+    String body
+  ) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed()) {
+        return;
+      }
+      if (!enabled) {
+        cancelDailyNotification();
+        return;
+      }
+      pendingNotifyHour = hour;
+      pendingNotifyMinute = minute;
+      pendingNotifyTitle = title != null ? title : "";
+      pendingNotifyBody = body != null ? body : "";
+      if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+          android.content.pm.PackageManager.PERMISSION_GRANTED
+      ) {
+        requestPermissions(
+          new String[] { android.Manifest.permission.POST_NOTIFICATIONS },
+          NOTIFICATION_PERMISSION_REQUEST
+        );
+        return;
+      }
+      scheduleDailyNotification(hour, minute, pendingNotifyTitle, pendingNotifyBody);
+    });
+  }
+
+  @Override
+  public void onRequestPermissionsResult(
+    int requestCode,
+    String[] permissions,
+    int[] grantResults
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (
+      requestCode == NOTIFICATION_PERMISSION_REQUEST &&
+      grantResults.length > 0 &&
+      grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) {
+      scheduleDailyNotification(
+        pendingNotifyHour,
+        pendingNotifyMinute,
+        pendingNotifyTitle,
+        pendingNotifyBody
+      );
+    }
+  }
+
+  private void scheduleDailyNotification(
+    int hour,
+    int minute,
+    String title,
+    String body
+  ) {
+    android.app.AlarmManager alarm = (android.app.AlarmManager) getSystemService(
+      Context.ALARM_SERVICE
+    );
+    if (alarm == null) {
+      return;
+    }
+    android.content.Intent intent = new android.content.Intent(
+      this,
+      DailyNotificationReceiver.class
+    );
+    intent.putExtra(DailyNotificationReceiver.EXTRA_TITLE, title);
+    intent.putExtra(DailyNotificationReceiver.EXTRA_BODY, body);
+    android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(
+      this,
+      DailyNotificationReceiver.NOTIFICATION_ID,
+      intent,
+      android.app.PendingIntent.FLAG_UPDATE_CURRENT |
+        android.app.PendingIntent.FLAG_IMMUTABLE
+    );
+    java.util.Calendar target = java.util.Calendar.getInstance();
+    target.set(java.util.Calendar.HOUR_OF_DAY, hour);
+    target.set(java.util.Calendar.MINUTE, minute);
+    target.set(java.util.Calendar.SECOND, 0);
+    target.set(java.util.Calendar.MILLISECOND, 0);
+    if (target.getTimeInMillis() <= System.currentTimeMillis()) {
+      target.add(java.util.Calendar.DAY_OF_YEAR, 1);
+    }
+    alarm.setInexactRepeating(
+      android.app.AlarmManager.RTC_WAKEUP,
+      target.getTimeInMillis(),
+      android.app.AlarmManager.INTERVAL_DAY,
+      pending
+    );
+  }
+
+  private void cancelDailyNotification() {
+    android.app.AlarmManager alarm = (android.app.AlarmManager) getSystemService(
+      Context.ALARM_SERVICE
+    );
+    if (alarm == null) {
+      return;
+    }
+    android.content.Intent intent = new android.content.Intent(
+      this,
+      DailyNotificationReceiver.class
+    );
+    android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(
+      this,
+      DailyNotificationReceiver.NOTIFICATION_ID,
+      intent,
+      android.app.PendingIntent.FLAG_UPDATE_CURRENT |
+        android.app.PendingIntent.FLAG_IMMUTABLE
+    );
+    alarm.cancel(pending);
+  }
+
   public long getLaunchId() {
     return launchId;
   }

@@ -1,8 +1,48 @@
 import UIKit
+import UserNotifications
 import os
 
 private let startupLogger = Logger(subsystem: "ua.com.nicom.skyshield", category: "startup")
 private var tabletOrientation: UIInterfaceOrientationMask = .all
+
+private func setDailyNotification(
+  _ enabled: Bool,
+  _ hour: Int32,
+  _ minute: Int32,
+  _ titlePtr: UnsafePointer<CChar>?,
+  _ bodyPtr: UnsafePointer<CChar>?
+) {
+  let title = titlePtr.map { String(cString: $0) } ?? ""
+  let body = bodyPtr.map { String(cString: $0) } ?? ""
+  let center = UNUserNotificationCenter.current()
+  let identifier = "daily_watch"
+  if !enabled {
+    center.removePendingNotificationRequests(withIdentifiers: [identifier])
+    return
+  }
+  center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+    if let error {
+      startupLogger.warning("Notification auth failed: \(error.localizedDescription, privacy: .public)")
+      return
+    }
+    guard granted else { return }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    content.sound = .default
+    var date = DateComponents()
+    date.hour = Int(hour)
+    date.minute = Int(minute)
+    let trigger = UNCalendarNotificationTrigger(dateMatching: date, repeats: true)
+    let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+    center.removePendingNotificationRequests(withIdentifiers: [identifier])
+    center.add(request) { error in
+      if let error {
+        startupLogger.warning("Notification schedule failed: \(error.localizedDescription, privacy: .public)")
+      }
+    }
+  }
+}
 
 private func isTablet() -> Bool {
   UIDevice.current.userInterfaceIdiom == .pad
@@ -67,6 +107,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     guess_game_sonar_ios_set_haptic(guessGameSonarIosHaptic)
     skyshield_game_ios_set_orientation_callbacks(isTablet, setTabletOrientation)
+    skyshield_game_ios_set_notification_callback(setDailyNotification)
     return true
   }
 
