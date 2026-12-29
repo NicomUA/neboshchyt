@@ -107,6 +107,8 @@ impl SkyShieldApp {
       Screen::Menu { selected } => self.render_menu(palette, *selected, available, cx, fade),
       Screen::Playing => self.render_playing(available, palette, cx, fade),
       Screen::Stats => self.render_stats(available, palette, cx),
+      Screen::Profile => self.render_profile(available, palette, cx),
+      Screen::Leaderboard => self.render_leaderboard(palette, cx),
       Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),
       Screen::Settings => self.render_settings(available, palette, cx),
     }

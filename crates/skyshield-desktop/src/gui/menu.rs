@@ -204,6 +204,32 @@ impl SkyShieldApp {
           .on_click(cx.listener(|this, _, window, cx| {
             this.begin_transition(Screen::Stats, window, cx);
           })),
+        )
+        .child(
+          footer_button(
+            "menu-profile",
+            t!("profile.title").to_string(),
+            mission_icon(MissionIcon::Patrol, 24.0, palette),
+          )
+          .on_click(cx.listener(|this, _, window, cx| {
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(window, cx);
+            }
+            this.open_profile(window, cx);
+          })),
+        )
+        .child(
+          footer_button(
+            "menu-leaderboard",
+            t!("leaderboard.title").to_string(),
+            mission_icon(MissionIcon::Stats, 24.0, palette),
+          )
+          .on_click(cx.listener(|this, _, window, cx| {
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(window, cx);
+            }
+            this.open_leaderboard(window, cx);
+          })),
         ),
     );
 

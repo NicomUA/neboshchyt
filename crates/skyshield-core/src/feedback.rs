@@ -11,7 +11,13 @@ pub const DEFAULT_FEEDBACK_ENDPOINT: &str =
 
 /// Override the default HTTPS `/feedback` URL at build time with `SKYSHIELD_FEEDBACK_URL`.
 pub const FEEDBACK_ENDPOINT: &str = match option_env!("SKYSHIELD_FEEDBACK_URL") {
-  Some(endpoint) => endpoint,
+  Some(endpoint) => {
+    if endpoint.is_empty() {
+      DEFAULT_FEEDBACK_ENDPOINT
+    } else {
+      endpoint
+    }
+  }
   None => DEFAULT_FEEDBACK_ENDPOINT,
 };
 
