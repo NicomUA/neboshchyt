@@ -38,7 +38,7 @@ static IOS_HAPTIC: std::sync::OnceLock<extern "C" fn(i32)> = std::sync::OnceLock
 
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub extern "C" fn guess_game_sonar_ios_set_haptic(callback: extern "C" fn(i32)) {
+pub extern "C" fn skyshield_game_ios_set_haptic(callback: extern "C" fn(i32)) {
   let _ = IOS_HAPTIC.set(callback);
 }
 

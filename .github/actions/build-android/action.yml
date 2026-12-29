@@ -30,6 +30,14 @@ inputs:
     description: Fail when Android signing inputs are missing
     required: false
     default: "false"
+  assemble-release:
+    description: Assemble release APK and AAB artifacts
+    required: false
+    default: "true"
+  cargo-profile:
+    description: Cargo profile for building the Android native library
+    required: false
+    default: "android-release"
 
 outputs:
   apk-path:
@@ -48,6 +56,7 @@ runs:
     - uses: Swatinem/rust-cache@v2
       with:
         workspaces: . -> target
+        key: ${{ inputs.cargo-profile }}
     - uses: actions/setup-java@v6
       with:
         distribution: temurin
@@ -82,7 +91,9 @@ runs:
     - name: Build Android native library
       shell: bash
       working-directory: crates/skyshield-mobile
-      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --profile android-release
+      env:
+        CARGO_PROFILE: ${{ inputs.cargo-profile }}
+      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --profile "$CARGO_PROFILE"
     - name: Decode Android upload keystore
       if: inputs.keystore-base64 != '' || inputs.require-signing == 'true'
       shell: bash
@@ -110,6 +121,7 @@ runs:
 
     - name: Assemble Android APK and AAB
       id: assemble
+      if: inputs.assemble-release == 'true'
       shell: bash
       working-directory: android
       env:

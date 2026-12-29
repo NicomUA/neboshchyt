@@ -542,7 +542,8 @@ impl Element for SpotlightCanvas {
       self.hole,
       self.back,
       self.step.is_practical(),
-    )?;
+    )
+    .unwrap_or(layout);
     let fitted = self.tooltip.layout_as_root(
       available(layout.tooltip.width, layout.tooltip.height),
       window,

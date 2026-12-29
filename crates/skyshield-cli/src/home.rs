@@ -238,19 +238,18 @@ fn write_link(buffer: &mut Buffer, x: u16, y: u16, label: &str, url: &str, style
 fn open_external(url: &str) {
   #[cfg(target_os = "macos")]
   let mut command = std::process::Command::new("open");
-  #[cfg(target_os = "windows")]
-  let mut command = std::process::Command::new("cmd");
   #[cfg(all(unix, not(target_os = "macos")))]
   let mut command = std::process::Command::new("xdg-open");
 
-  #[cfg(target_os = "windows")]
-  command.args(["/c", "start", "", url]);
-  #[cfg(not(target_os = "windows"))]
-  command.arg(url);
-
-  let _ = command
-    .stdin(std::process::Stdio::null())
-    .stdout(std::process::Stdio::null())
-    .stderr(std::process::Stdio::null())
-    .spawn();
+  #[cfg(unix)]
+  {
+    let _ = command
+      .arg(url)
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .spawn();
+  }
+  #[cfg(not(unix))]
+  let _ = url;
 }

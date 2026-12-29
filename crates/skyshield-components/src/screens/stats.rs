@@ -77,7 +77,7 @@ pub fn content(
   };
   let rate = format!("{:.1}%", totals.win_rate());
   let rate = match rust_i18n::locale().as_ref() {
-    "uk" | "fr" | "es" => rate.replace('.', ","),
+    "uk" | "fr" | "es" | "pl" => rate.replace('.', ","),
     _ => rate,
   };
 

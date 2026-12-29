@@ -1154,19 +1154,5 @@ pub fn mission_hits(mission: &MissionState) -> String {
   format!("◎ {} / {}", mission.hits(), mission.config().target_count)
 }
 
-pub fn difficulty_meta(level: Level) -> String {
-  let config = MissionConfig::preset(level);
-  let tries = config
-    .attempt_budget
-    .map_or_else(|| "∞".into(), |n| n.to_string());
-  format!(
-    "{}–{} · ◎ {} · {}: {tries}",
-    config.min,
-    config.max,
-    config.target_count,
-    t!("play.guesses")
-  )
-}
-
 #[cfg(test)]
 mod tests;
