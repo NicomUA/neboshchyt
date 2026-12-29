@@ -10,8 +10,6 @@ use skyshield_locales as i18n;
 mod gui;
 
 const APP_ID: &str = "ua.com.nicom.skyshield";
-#[cfg(target_os = "macos")]
-const APP_NAME: &str = "НЕБОЩИТ";
 
 #[derive(Parser)]
 #[command(name = "skyshield-game", version, about = "A number-guessing game")]
@@ -58,9 +56,6 @@ fn main() {
 
   skyshield_components::crash_reporting::install_abort_on_panic_hook();
 
-  #[cfg(target_os = "macos")]
-  set_process_name();
-
   application()
     .with_assets(gpui_kit::assets::Assets)
     .run(move |cx: &mut App| {
@@ -72,6 +67,8 @@ fn main() {
         .unwrap_or_default();
       i18n::apply(settings.language);
       let app_name = i18n::app_name();
+      #[cfg(target_os = "macos")]
+      set_process_name(&app_name);
       cx.set_app_identity(APP_ID, &app_name);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
@@ -115,10 +112,10 @@ fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
 }
 
 #[cfg(target_os = "macos")]
-fn set_process_name() {
+fn set_process_name(name: &str) {
   use objc2_foundation::{NSProcessInfo, NSString};
 
-  NSProcessInfo::processInfo().setProcessName(&NSString::from_str(APP_NAME));
+  NSProcessInfo::processInfo().setProcessName(&NSString::from_str(name));
 }
 
 #[cfg(target_os = "macos")]

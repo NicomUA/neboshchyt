@@ -160,7 +160,9 @@ impl SkyShieldApp {
       candidates_bounds: Rc::new(RefCell::new(None)),
     };
     cx.observe_window_activation(window, |this, window, cx| {
-      this.app.set_window_active(window.is_window_active());
+      let active = window.is_window_active();
+      this.app.set_window_active(active);
+      this.app.audio_active(active);
       cx.notify();
     })
     .detach();
@@ -188,9 +190,10 @@ impl SkyShieldApp {
           cx,
         );
         this.volume_sliders = Self::volume_sliders(&app, cx);
-        app.set_window_active(window.is_window_active());
+        let active = window.is_window_active();
+        app.set_window_active(active);
         app.achievements.record_launch();
-        app.audio_active(true);
+        app.audio_active(active);
         this.app = app;
         this.loading = false;
         cx.notify();
