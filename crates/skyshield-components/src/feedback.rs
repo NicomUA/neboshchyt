@@ -12,10 +12,10 @@ use crate::{
 use futures::future::{Either, select};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-  AnyWindowHandle, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Image,
-  ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, PathPromptOptions,
-  Render, Role, StatefulInteractiveElement, Styled, StyledImage, Task, Window, div, img, px, rgb,
-  rgba,
+  Animation, AnimationExt, AnyWindowHandle, App, AppContext, Context, Entity, EventEmitter,
+  FocusHandle, Focusable, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
+  ParentElement, PathPromptOptions, Render, Role, StatefulInteractiveElement, Styled, StyledImage,
+  Task, Window, div, ease_in_out, img, px, rgb, rgba,
 };
 use gpui_kit::base::FocusTrapElement;
 use gpui_kit::component::{
@@ -390,7 +390,7 @@ impl FeedbackScreen {
   }
 
   fn choose_screenshot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if !self.accepts_attachment() {
+    if self.sending || self.choosing || self.capturing || !self.accepts_attachment() {
       return;
     }
     let screenshot_only = matches!(self.kind, FeedbackType::Problem);
@@ -570,33 +570,9 @@ fn feedback_action(
 impl FeedbackScreen {
   fn render_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
     let palette = self.palette;
-    if let Some(Ok(ticket)) = &self.result {
-      return div()
-        .font_family(FORM_FONT)
-        .flex()
-        .flex_col()
-        .gap_3()
-        .child(div().debug_selector(|| "feedback-receipt".into()).child(
-          ticket.as_ref().map_or_else(
-            || t!("feedback.sent").to_string(),
-            |ticket| t!("feedback.sent_ticket", ticket = ticket.as_str()).to_string(),
-          ),
-        ))
-        .child(
-          div().debug_selector(|| "feedback-cancel".into()).child(
-            feedback_button("feedback-cancel", palette, false, cx)
-              .label(uppercase_label(t!("feedback.close").to_string()))
-              .when(!(self.sending || self.choosing), |button| {
-                button.cursor_pointer()
-              })
-              .disabled(self.sending || self.choosing)
-              .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
-          ),
-        );
-    }
-
     let viewport = window.viewport_size();
-    let narrow = self.confirm_new_draft && !self.confirm_close;
+    let narrow =
+      (self.confirm_new_draft && !self.confirm_close) || matches!(self.result, Some(Ok(_)));
     let wide =
       crate::mission_assets::wide_layout(f32::from(viewport.width), f32::from(viewport.height));
     let mut fields = div()
@@ -954,8 +930,93 @@ impl FeedbackScreen {
 impl Render for FeedbackScreen {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let content = self.render_content(window, cx);
+    let palette = self.palette;
+    let new_draft = self.confirm_new_draft.then(|| {
+      crate::controls::confirmation::confirmation_modal(
+        "feedback-new-draft-overlay",
+        palette,
+        t!("feedback.new_draft_warning").to_string(),
+        div()
+          .flex()
+          .flex_wrap()
+          .gap_2()
+          .child(
+            div()
+              .debug_selector(|| "feedback-new-draft-cancel".into())
+              .child(
+                feedback_button("feedback-new-draft-cancel", palette, false, cx)
+                  .cursor_pointer()
+                  .label(uppercase_label(t!("feedback.cancel").to_string()))
+                  .on_click(cx.listener(|this, _, _, cx| this.cancel_new_draft(cx))),
+              ),
+          )
+          .child(
+            div()
+              .debug_selector(|| "feedback-new-draft-confirm".into())
+              .child(
+                feedback_button("feedback-new-draft-confirm", palette, false, cx)
+                  .cursor_pointer()
+                  .label(uppercase_label(
+                    t!("feedback.new_draft_confirm").to_string(),
+                  ))
+                  .on_click(cx.listener(|this, _, window, cx| this.start_new_draft(window, cx))),
+              ),
+          )
+          .into_any_element(),
+      )
+      .track_focus(&self.new_draft_focus)
+      .role(Role::AlertDialog)
+      .aria_label(t!("feedback.new_draft_warning").to_string())
+      .debug_selector(|| "feedback-new-draft-dialog".into())
+      .focus_trap("feedback-new-draft-trap", &self.new_draft_focus)
+    });
+    let receipt = match &self.result {
+      Some(Ok(ticket)) => {
+        let message = ticket.as_ref().map_or_else(
+          || t!("feedback.sent").to_string(),
+          |ticket| t!("feedback.sent_ticket", ticket = ticket.as_str()).to_string(),
+        );
+        Some(
+          crate::controls::confirmation::confirmation_modal(
+            "feedback-receipt-overlay",
+            palette,
+            message.clone(),
+            div()
+              .debug_selector(|| "feedback-cancel".into())
+              .child(
+                feedback_action(
+                  "feedback-cancel",
+                  uppercase_label(t!("feedback.close").to_string()),
+                  palette,
+                  true,
+                  cx,
+                )
+                .when(!(self.sending || self.choosing), |button| {
+                  button.cursor_pointer()
+                })
+                .disabled(self.sending || self.choosing)
+                .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+              )
+              .into_any_element(),
+          )
+          .role(Role::AlertDialog)
+          .aria_label(message)
+          .debug_selector(|| "feedback-receipt".into()),
+        )
+      }
+      _ => None,
+    };
     if !self.page {
-      return content;
+      if new_draft.is_some() || receipt.is_some() {
+        return div()
+          .relative()
+          .w_full()
+          .child(content)
+          .children(new_draft)
+          .children(receipt)
+          .into_any_element();
+      }
+      return content.into_any_element();
     }
 
     let viewport = window.viewport_size();
@@ -978,7 +1039,6 @@ impl Render for FeedbackScreen {
       .disabled(self.sending || self.choosing || self.confirm_new_draft)
       .on_click(cx.listener(|this, _, _, cx| this.request_close(cx))),
     );
-    let palette = self.palette;
     let confirmation = self.confirm_close.then(|| {
       crate::controls::confirmation::confirmation_modal(
         "feedback-discard-overlay",
@@ -1030,46 +1090,7 @@ impl Render for FeedbackScreen {
       .debug_selector(|| "feedback-discard-dialog".into())
       .focus_trap("feedback-discard-trap", &self.confirmation_focus)
     });
-    let new_draft = self.confirm_new_draft.then(|| {
-      crate::controls::confirmation::confirmation_modal(
-        "feedback-new-draft-overlay",
-        palette,
-        t!("feedback.new_draft_warning").to_string(),
-        div()
-          .flex()
-          .flex_wrap()
-          .gap_2()
-          .child(
-            div()
-              .debug_selector(|| "feedback-new-draft-cancel".into())
-              .child(
-                feedback_button("feedback-new-draft-cancel", palette, false, cx)
-                  .cursor_pointer()
-                  .label(uppercase_label(t!("feedback.cancel").to_string()))
-                  .on_click(cx.listener(|this, _, _, cx| this.cancel_new_draft(cx))),
-              ),
-          )
-          .child(
-            div()
-              .debug_selector(|| "feedback-new-draft-confirm".into())
-              .child(
-                feedback_button("feedback-new-draft-confirm", palette, false, cx)
-                  .cursor_pointer()
-                  .label(uppercase_label(
-                    t!("feedback.new_draft_confirm").to_string(),
-                  ))
-                  .on_click(cx.listener(|this, _, window, cx| this.start_new_draft(window, cx))),
-              ),
-          )
-          .into_any_element(),
-      )
-      .track_focus(&self.new_draft_focus)
-      .role(Role::AlertDialog)
-      .aria_label(t!("feedback.new_draft_warning").to_string())
-      .debug_selector(|| "feedback-new-draft-dialog".into())
-      .focus_trap("feedback-new-draft-trap", &self.new_draft_focus)
-    });
-    div()
+    let page = div()
       .size_full()
       .relative()
       .track_focus(&self.page_focus)
@@ -1099,6 +1120,18 @@ impl Render for FeedbackScreen {
       )
       .children(confirmation)
       .children(new_draft)
+      .children(receipt);
+    if cx.reduce_motion() {
+      page.into_any_element()
+    } else {
+      page
+        .with_animation(
+          "feedback-page-enter",
+          Animation::new(skyshield_core::app::TRANSITION_DURATION).with_easing(ease_in_out),
+          |el, delta| el.opacity(delta),
+        )
+        .into_any_element()
+    }
   }
 }
 
@@ -1878,7 +1911,7 @@ mod tests {
     });
     visual.update(|window, cx| window.draw(cx).clear(cx));
     assert!(visual.debug_bounds("feedback-receipt").is_some());
-    assert!(visual.debug_bounds("feedback-send").is_none());
+    assert!(visual.debug_bounds("feedback-send").is_some());
     click(visual, "feedback-cancel");
     click(visual, "open-feedback");
     visual.update(|_, cx| {

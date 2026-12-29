@@ -1,7 +1,9 @@
 use ratatui::{
   Frame,
   crossterm::{
-    event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
+    event::{
+      self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind, KeyModifiers,
+    },
     execute,
   },
   layout::{Alignment, Constraint, Layout, Rect},
@@ -177,6 +179,9 @@ fn run_interactive(
       Event::Key(key) if key.kind == KeyEventKind::Press => key,
       _ => continue,
     };
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+      break;
+    }
     if matches!(screen, Screen::Loading(_)) {
       screen = Screen::Splash {
         selected: 0,

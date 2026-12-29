@@ -2,7 +2,7 @@
 #include <stdbool.h>
 
 void skyshield_game_ios_register_app(void);
-void guess_game_sonar_ios_set_haptic(void (*callback)(int));
+void skyshield_game_ios_set_haptic(void (*callback)(int));
 void skyshield_game_ios_set_orientation_callbacks(bool (*is_tablet)(void),
                                                   void (*apply)(int));
 void skyshield_game_ios_set_preferences(bool dark, bool reduce_motion);

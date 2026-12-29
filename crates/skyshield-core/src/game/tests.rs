@@ -95,13 +95,6 @@ fn new_state_carries_level_limit() {
 }
 
 #[test]
-fn difficulty_meta_uses_preset_attempt_budget() {
-  assert!(Level::Medium.difficulty_meta().contains("24"));
-  assert!(Level::Hard.difficulty_meta().contains("15"));
-  assert!(Level::Extreme.difficulty_meta().contains("30"));
-}
-
-#[test]
 fn guess_out_of_range_does_not_change_state() {
   let mut state = state_with(5, 1, 10);
   assert_eq!(state.guess(0), GuessResult::OutOfRange);
@@ -284,23 +277,6 @@ fn proximity_measures_against_range_width_not_max() {
   let mut state = state_with(245, 240, 250);
   assert_eq!(state.guess(250), GuessResult::TooHigh);
   assert_eq!(state.proximity(), Proximity::Cold);
-}
-
-#[test]
-fn custom_setup_steps_stay_within_bounds() {
-  assert_eq!(step_min(1, 100, Step::Down), 1);
-  assert_eq!(step_min(4, 100, Step::Up), 9);
-  assert_eq!(step_min(99, 100, Step::Up), 99);
-  assert_eq!(step_min(250, u8::MAX, Step::Up), 254);
-  assert_eq!(step_max(1, 100, Step::Down), 90);
-  assert_eq!(step_max(95, 100, Step::Down), 96);
-  assert_eq!(step_max(1, 250, Step::Up), u8::MAX);
-  assert_eq!(step_max(1, u8::MAX, Step::Up), u8::MAX);
-  assert_eq!(step_attempts(None, Step::Down), Some(20));
-  assert_eq!(step_attempts(Some(1), Step::Down), None);
-  assert_eq!(step_attempts(Some(3), Step::Down), Some(2));
-  assert_eq!(step_attempts(None, Step::Up), Some(1));
-  assert_eq!(step_attempts(Some(50), Step::Up), Some(50));
 }
 
 #[test]

@@ -15,34 +15,6 @@ pub enum Step {
   Up,
 }
 
-pub fn step_min(min: u8, max: u8, step: Step) -> u8 {
-  match step {
-    Step::Down => min.saturating_sub(5).max(1),
-    Step::Up => min.saturating_add(5).min(max.saturating_sub(1)),
-  }
-}
-
-pub fn step_max(min: u8, max: u8, step: Step) -> u8 {
-  match step {
-    Step::Down => max.saturating_sub(10).max(min.saturating_add(1)),
-    Step::Up => max.saturating_add(10),
-  }
-}
-
-pub fn step_attempts(attempts: Option<usize>, step: Step) -> Option<usize> {
-  match step {
-    Step::Down => match attempts {
-      Some(n) if n > 1 => Some(n - 1),
-      Some(_) => None,
-      None => Some(20),
-    },
-    Step::Up => match attempts {
-      Some(n) => Some((n + 1).min(50)),
-      None => Some(1),
-    },
-  }
-}
-
 // Stats key for custom rounds; persisted like `Level::stat_key`, never localized.
 pub const CUSTOM_KEY: &str = "Custom";
 
@@ -91,27 +63,6 @@ impl Level {
       Level::Medium => t!("level.medium").to_string(),
       Level::Hard => t!("level.hard").to_string(),
       Level::Extreme => t!("level.extreme").to_string(),
-    }
-  }
-
-  pub fn difficulty_meta(self) -> String {
-    match self {
-      Level::Easy => t!("level.easy_meta").to_string(),
-      Level::Medium => t!(
-        "level.medium_meta",
-        attempts = self.max_attempts().unwrap_or_default()
-      )
-      .to_string(),
-      Level::Hard => t!(
-        "level.hard_meta",
-        attempts = self.max_attempts().unwrap_or_default()
-      )
-      .to_string(),
-      Level::Extreme => t!(
-        "level.extreme_meta",
-        attempts = self.max_attempts().unwrap_or_default()
-      )
-      .to_string(),
     }
   }
 
