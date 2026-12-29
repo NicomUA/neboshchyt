@@ -277,7 +277,7 @@ impl SkyShieldApp {
   fn report_copied(&self) -> bool {
     self
       .copied_at
-      .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
+      .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(2))
   }
 
   fn accept_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
