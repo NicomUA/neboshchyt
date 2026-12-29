@@ -11,7 +11,13 @@ pub const DEFAULT_LEADERBOARD_BASE_URL: &str =
 /// Override the default HTTPS leaderboard Worker base URL at build time with
 /// `SKYSHIELD_LEADERBOARD_URL` (without trailing slash).
 pub const LEADERBOARD_BASE_URL: &str = match option_env!("SKYSHIELD_LEADERBOARD_URL") {
-  Some(url) => url,
+  Some(url) => {
+    if url.is_empty() {
+      DEFAULT_LEADERBOARD_BASE_URL
+    } else {
+      url
+    }
+  }
   None => DEFAULT_LEADERBOARD_BASE_URL,
 };
 
