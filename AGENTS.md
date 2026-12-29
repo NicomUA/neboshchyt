@@ -44,8 +44,7 @@ One `Cargo.lock`; `[workspace.package]` owns version and Rust edition (`2024`). 
 - iOS: macOS + Xcode 15+; XcodeGen project/scheme/product is `SkyShield` (`SkyShield.app`). Enable `os-logging` only on real Apple builds.
 - Preserve `ua.com.nicom.skyshield` for mobile app/bundle IDs, Android namespace, and Linux/macOS desktop IDs. Don't change IDs or native release metadata without an explicit request. In-app version is the platform crate's `CARGO_PKG_VERSION`.
 - GitHub releases go to `NicomUA/neboshchyt`. If renaming `skyshield-game-*` assets, sync workflows, `SHA256SUMS` keys, installers, and package URLs. The macOS ZIP always contains `Sky Shield.app/Contents/MacOS/skyshield-game`; align `script/make-macos-app.sh`, `script/install.sh`, and `packaging/homebrew/neboshchyt.cask.rb`.
-- `publish.yml` pushes the `neboshchyt` cask to `NicomUA/homebrew-tap` using `HOMEBREW_TAP_TOKEN` with write access. Install: `brew install --cask NicomUA/tap/neboshchyt`.
-- `release.yml` derives the next patch from root `Cargo.toml`, bumps `Cargo.lock`, builds, tags, and publishes. Don't bump versions by hand on `main`. `test.yml` runs desktop/mobile tests and an iOS cross-check on PRs; headless host tests don't replace native builds or device checks.
+- `release.yml` runs on `workflow_dispatch` on `main` with a `bump` choice (`patch`, `minor`, `major`; default `patch`), updates `Cargo.toml` and `Cargo.lock` in a local snapshot commit, runs tests and platform builds in parallel, verifies Android signatures in `build-android`, then publishes the tested commit, GitHub Release, Homebrew cask (`NicomUA/homebrew-tap` via `HOMEBREW_TAP_TOKEN`; install: `brew install --cask NicomUA/tap/neboshchyt`), and Google Play Alpha (`GOOGLE_PLAY_SERVICE_ACCOUNT`). Don't bump versions by hand on `main`. `test.yml` runs desktop/mobile tests and an iOS cross-check on PRs; headless host tests don't replace native builds or device checks.
 
 ## Rust / Cargo / Tools Rules
 
