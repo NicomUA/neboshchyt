@@ -21,6 +21,14 @@ struct Args {
   /// Difficulty level; skips difficulty menu
   #[arg(short, long, value_enum)]
   level: Option<LevelArg>,
+
+  /// Launch today's Daily Watch mission
+  #[arg(long)]
+  daily: bool,
+
+  /// Launch a mission from an encoded mission code
+  #[arg(long)]
+  seed: Option<String>,
 }
 
 #[derive(clap::ValueEnum, Clone, Copy)]
@@ -45,9 +53,12 @@ impl From<LevelArg> for Level {
 fn main() {
   let args = Args::parse();
   let level: Option<Level> = args.level.map(Level::from);
+  let daily = args.daily;
+  let seed = args.seed;
 
   if args.cli {
-    if let Err(error) = cli::run(level) {
+    let options = cli::LaunchOptions { level, daily, seed };
+    if let Err(error) = cli::run_with_options(options) {
       eprintln!("Application error: {error}");
       std::process::exit(1);
     }
@@ -91,7 +102,11 @@ fn main() {
       // Keep the custom transparent bar, but let AppKit handle title-bar dragging.
       window_options.app_owns_titlebar_drag = false;
       let window = gpui_kit::open_window(window_options, cx, |window, cx| {
-        cx.new(|cx| gui::SkyShieldApp::new(level, window, cx))
+        cx.new(|cx| {
+          let mut app = gui::SkyShieldApp::new(level, window, cx);
+          app.set_launch_options(daily, seed);
+          app
+        })
       })
       .expect("failed to open game window");
 

@@ -15,7 +15,7 @@ pub enum Movement {
   Continuous,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MissionConfig {
   pub level: Option<Level>,
   pub min: u8,
@@ -179,6 +179,8 @@ pub struct MissionState {
   attempts_spent: usize,
   phase: Phase,
   rng: StdRng,
+  seed: u64,
+  daily_day: Option<u64>,
   running_since: Option<Instant>,
   elapsed: Duration,
   tutorial: bool,
@@ -191,7 +193,28 @@ pub struct MissionState {
 
 impl MissionState {
   pub fn new(config: MissionConfig, limits: MissionLimits) -> Result<Self, ConfigError> {
-    Self::seeded(config, limits, rand::random(), rand::random())
+    Self::seeded(
+      config,
+      limits,
+      rand::random(),
+      super::daily::compact_seed(rand::random()),
+    )
+  }
+
+  /// Creates today's (or a given UTC day's) deterministic Daily Watch mission.
+  pub fn daily(utc_day: u64, limits: MissionLimits) -> Result<Self, ConfigError> {
+    let config = super::daily::daily_config(utc_day);
+    let seed = super::daily::daily_seed(utc_day);
+    let mut mission = Self::seeded(config, limits, rand::random(), seed)?;
+    mission.daily_day = Some(utc_day);
+    Ok(mission)
+  }
+
+  /// Decodes a shareable mission code and builds the corresponding mission state.
+  pub fn from_code(code: &str, limits: MissionLimits) -> Result<Self, super::daily::CodeError> {
+    let (config, seed) = super::daily::decode_mission_code(code)?;
+    Self::seeded(config, limits, rand::random(), seed)
+      .map_err(|_| super::daily::CodeError::InvalidConfig)
   }
 
   pub fn tutorial(config: MissionConfig, limits: MissionLimits) -> Result<Self, ConfigError> {
@@ -207,6 +230,7 @@ impl MissionState {
     id: u128,
     seed: u64,
   ) -> Result<Self, ConfigError> {
+    let seed = super::daily::compact_seed(seed);
     if config.min > config.max {
       return Err(ConfigError::Range);
     }
@@ -252,6 +276,8 @@ impl MissionState {
       attempts_spent: 0,
       phase: Phase::Playing,
       rng,
+      seed,
+      daily_day: None,
       running_since: None,
       elapsed: Duration::ZERO,
       tutorial: false,
@@ -267,6 +293,93 @@ impl MissionState {
 
   pub fn id(&self) -> u128 {
     self.id
+  }
+
+  pub fn seed(&self) -> u64 {
+    self.seed
+  }
+
+  pub fn daily_day(&self) -> Option<u64> {
+    self.daily_day
+  }
+
+  pub fn is_daily(&self) -> bool {
+    self.daily_day.is_some()
+  }
+
+  pub fn code(&self) -> String {
+    super::daily::encode_mission_code(self.config, self.seed)
+  }
+
+  /// Spoiler-free shareable report with proximity dots per target and mission code.
+  pub fn share_report(&self, elapsed: Duration) -> String {
+    use rust_i18n::t;
+    let level_label = self
+      .config
+      .level
+      .map_or_else(|| t!("custom.title").to_string(), Level::label);
+    let header = match self.daily_day {
+      Some(day) => t!(
+        "share.daily_header",
+        date = super::daily::format_date(day),
+        level = level_label
+      )
+      .to_string(),
+      None => t!("share.header", level = level_label).to_string(),
+    };
+    let secs = elapsed.as_secs();
+    let time = format!("{}:{:02}", secs / 60, secs % 60);
+    let attempts = self.attempt_budget().map_or_else(
+      || self.attempts_spent.to_string(),
+      |b| format!("{}/{}", self.attempts_spent, b),
+    );
+    let mut lines = Vec::new();
+    lines.push(header);
+    lines.push(
+      t!(
+        "share.summary",
+        hits = self.hits(),
+        total = self.config.target_count,
+        attempts = attempts,
+        time = time
+      )
+      .to_string(),
+    );
+    let span = f32::from(self.config.max.saturating_sub(self.config.min).max(1));
+    let mut row = String::new();
+    let mut current_target = None;
+    for guess in &self.history {
+      if current_target != Some(guess.target_index) {
+        if !row.is_empty() {
+          lines.push(row);
+          row = String::new();
+        }
+        current_target = Some(guess.target_index);
+      }
+      let marker = if guess.feedback == Feedback::Hit {
+        '🟢'
+      } else {
+        let secret = self
+          .targets
+          .get(guess.target_index)
+          .map_or(guess.number, |target| target.secret);
+        let diff = secret.abs_diff(guess.number);
+        let ratio = f32::from(diff) / span;
+        if diff <= 2 || ratio <= 0.05 {
+          '🔴'
+        } else if ratio <= 0.18 {
+          '🟡'
+        } else {
+          '🔵'
+        }
+      };
+      row.push(marker);
+    }
+    if !row.is_empty() {
+      lines.push(row);
+    }
+    lines.push(t!("share.code_line", code = self.code()).to_string());
+    lines.join("\n")
   }
 
   pub fn config(&self) -> MissionConfig {
@@ -580,12 +693,18 @@ impl MissionState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct MissionRecord {
-  level_key: String,
-  hits: usize,
-  targets: usize,
-  attempts: usize,
-  outcome: Outcome,
+pub struct MissionRecord {
+  pub level_key: String,
+  pub hits: usize,
+  pub targets: usize,
+  pub attempts: usize,
+  pub outcome: Outcome,
+  #[serde(default)]
+  pub daily_day: Option<u64>,
+  #[serde(default)]
+  pub mission_code: Option<String>,
+  #[serde(default)]
+  pub report: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -628,17 +747,59 @@ impl MissionStats {
       .map(|(id, record)| (id.as_str(), record.hits, record.outcome))
   }
 
+  /// Returns the saved record for a given UTC day's Daily Watch, if already played.
+  pub fn daily_record(&self, utc_day: u64) -> Option<&MissionRecord> {
+    self
+      .records
+      .values()
+      .find(|record| record.daily_day == Some(utc_day))
+  }
+
+  /// Counts consecutive won Daily Watch missions ending at `today` (or yesterday if not played today yet).
+  pub fn daily_streak(&self, today: u64) -> usize {
+    let mut day = if self
+      .daily_record(today)
+      .is_some_and(|record| record.outcome == Outcome::Won)
+    {
+      today
+    } else if self.daily_record(today).is_some() {
+      return 0;
+    } else if let Some(prev) = today.checked_sub(1) {
+      prev
+    } else {
+      return 0;
+    };
+    let mut streak = 0usize;
+    loop {
+      match self.daily_record(day) {
+        Some(record) if record.outcome == Outcome::Won => {
+          streak += 1;
+          match day.checked_sub(1) {
+            Some(prev) => day = prev,
+            None => break,
+          }
+        }
+        _ => break,
+      }
+    }
+    streak
+  }
+
   pub fn record(&mut self, mission: &MissionState) -> bool {
     let Phase::Finished(outcome) = mission.phase() else {
       return false;
     };
-    if outcome == Outcome::Abandoned || mission.is_tutorial() {
+    // Daily missions forfeit the single daily attempt if abandoned.
+    if (outcome == Outcome::Abandoned && !mission.is_daily()) || mission.is_tutorial() {
       return false;
     }
     let id = mission.id().to_string();
     if self.records.contains_key(&id) {
       return false;
     }
+    let daily_day = mission.daily_day();
+    let mission_code = daily_day.map(|_| mission.code());
+    let report = daily_day.map(|_| mission.share_report(mission.elapsed));
     self.records.insert(
       id,
       MissionRecord {
@@ -647,6 +808,9 @@ impl MissionStats {
         targets: mission.config().target_count,
         attempts: mission.attempts_spent(),
         outcome,
+        daily_day,
+        mission_code,
+        report,
       },
     );
     true

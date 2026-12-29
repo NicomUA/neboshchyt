@@ -75,13 +75,27 @@ enum Screen {
   Feedback(FeedbackForm),
 }
 
+#[derive(Default)]
+pub struct LaunchOptions {
+  pub level: Option<Level>,
+  pub daily: bool,
+  pub seed: Option<String>,
+}
+
 pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
+  run_with_options(LaunchOptions {
+    level: initial_level,
+    ..LaunchOptions::default()
+  })
+}
+
+pub fn run_with_options(options: LaunchOptions) -> std::io::Result<()> {
   if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
     return Err(std::io::ErrorKind::NotConnected.into());
   }
   let mut terminal = ratatui::try_init().inspect_err(|_| ratatui::restore())?;
   let _ = execute!(terminal.backend_mut(), EnableFocusChange);
-  let result = run_interactive(&mut terminal, initial_level);
+  let result = run_interactive(&mut terminal, options);
   let _ = execute!(terminal.backend_mut(), DisableFocusChange);
   ratatui::restore();
   result
@@ -89,7 +103,7 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
 
 fn run_interactive(
   terminal: &mut ratatui::DefaultTerminal,
-  initial_level: Option<Level>,
+  options: LaunchOptions,
 ) -> std::io::Result<()> {
   let mode = DisplayMode::detect();
   let stats_path = mission_stats_path();
@@ -106,9 +120,40 @@ fn run_interactive(
     .map(Settings::load)
     .unwrap_or_default();
   i18n::apply(settings.language);
-  let mut screen = initial_level.map_or(Screen::Loading(Instant::now()), |level| {
-    mission_screen(MissionConfig::preset(level))
-  });
+  let mut screen = if let Some(code) = options.seed.as_deref() {
+    match skyshield_core::game::mission::MissionState::from_code(
+      code,
+      skyshield_core::game::mission::MissionLimits::bundled(),
+    ) {
+      Ok(mut state) => {
+        state.start(Instant::now());
+        Screen::Mission(Box::new(Mission::from_state(state)))
+      }
+      Err(_) => Screen::Loading(Instant::now()),
+    }
+  } else if options.daily {
+    let today = skyshield_core::game::daily::utc_day_now();
+    if stats.daily_record(today).is_some() {
+      Screen::Loading(Instant::now())
+    } else {
+      match skyshield_core::game::mission::MissionState::daily(
+        today,
+        skyshield_core::game::mission::MissionLimits::bundled(),
+      ) {
+        Ok(mut state) => {
+          state.start(Instant::now());
+          Screen::Mission(Box::new(Mission::from_state(state)))
+        }
+        Err(_) => Screen::Loading(Instant::now()),
+      }
+    }
+  } else {
+    options
+      .level
+      .map_or(Screen::Loading(Instant::now()), |level| {
+        mission_screen(MissionConfig::preset(level))
+      })
+  };
 
   let mut confirm_quit = false;
   let mut confirm_reset = false;

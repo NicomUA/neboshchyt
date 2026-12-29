@@ -166,12 +166,81 @@ impl SkyShieldApp {
       action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
     };
 
+    let today = skyshield_core::game::daily::utc_day_now();
+    let daily_level = skyshield_core::game::daily::daily_level(today);
+    let daily_done = self.app.daily_record_today().is_some();
+    let daily_streak = self.app.daily_streak_today();
+    let daily_accent = if daily_done {
+      palette.win
+    } else {
+      palette.accent
+    };
+    let daily_meta = if daily_done {
+      format!(
+        "{} · {}",
+        t!("daily.completed"),
+        t!("daily.streak", count = daily_streak)
+      )
+    } else if daily_streak > 0 {
+      format!(
+        "{} · {}",
+        daily_level.label(),
+        t!("daily.streak", count = daily_streak)
+      )
+    } else {
+      daily_level.label()
+    };
+    let daily_card = div()
+      .opacity(footer_opacity)
+      .id("menu-daily")
+      .w_full()
+      .min_h(px(58.0))
+      .px(px(14.0))
+      .py(px(10.0))
+      .rounded(px(14.0))
+      .border_1()
+      .border_color(rgba(border_strong(daily_accent)))
+      .bg(rgba(accent_soft(daily_accent)))
+      .hover(|s| s.border_color(rgb(daily_accent)))
+      .flex()
+      .items_center()
+      .justify_between()
+      .gap(px(12.0))
+      .cursor_pointer()
+      .child(
+        div()
+          .flex()
+          .flex_col()
+          .gap(px(2.0))
+          .child(
+            div()
+              .font_weight(FontWeight::BOLD)
+              .text_size(px(16.0))
+              .text_color(rgb(palette.foreground))
+              .child(t!("daily.title").to_string()),
+          )
+          .child(
+            div()
+              .text_size(px(13.0))
+              .text_color(rgb(palette.muted))
+              .child(daily_meta),
+          ),
+      )
+      .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+      .on_click(cx.listener(|this, _, window, cx| {
+        if matches!(this.app.screen, Screen::Splash) {
+          this.finish_transition(window, cx);
+        }
+        this.start_daily(window, cx);
+      }));
+
     let content = div()
       .w_full()
       .flex()
       .flex_col()
       .gap(px(12.0))
       .child(brand)
+      .child(daily_card)
       .child(cards);
     let content = content.child(
       div()

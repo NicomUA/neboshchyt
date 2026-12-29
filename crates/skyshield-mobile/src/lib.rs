@@ -10,6 +10,7 @@ mod back;
 mod haptics;
 mod launch;
 mod mobile_gui;
+mod notifications;
 mod orientation;
 #[cfg(any(target_os = "android", test))]
 mod volume;

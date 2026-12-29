@@ -2,6 +2,7 @@ use rand::RngExt;
 use rand::seq::SliceRandom;
 use rust_i18n::t;
 
+pub mod daily;
 pub mod mission;
 
 // Custom-range setup: every frontend steps through these so they cannot drift.
@@ -18,7 +19,7 @@ pub enum Step {
 // Stats key for custom rounds; persisted like `Level::stat_key`, never localized.
 pub const CUSTOM_KEY: &str = "Custom";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
   Easy,
   Medium,

@@ -35,6 +35,8 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     cx,
   );
   let volume_sliders = SkyShieldApp::volume_sliders(&app, cx);
+  let code_input =
+    cx.new(|cx| gpui_kit::base::input::InputState::new(window, cx).placeholder("XXXX-XXXX-XXXX"));
   SkyShieldApp {
     volume_sliders,
     app,
@@ -46,6 +48,12 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     locked_hint_toast: None,
     toast: None,
     initial_level: None,
+    initial_daily: false,
+    initial_seed: None,
+    code_input,
+    code_error: None,
+    daily_done_modal: false,
+    copied_at: None,
     palette,
     palette_transition: None,
     language_picker,

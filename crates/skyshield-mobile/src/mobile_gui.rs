@@ -86,6 +86,10 @@ pub struct MobileSkyShield {
   confirm_stats_reset: bool,
   profile_form: Option<skyshield_components::screens::profile::ProfileFormState>,
   leaderboard: skyshield_components::screens::leaderboard::LeaderboardViewState,
+  code_input: Entity<gpui_kit::base::input::InputState>,
+  code_error: Option<skyshield_core::game::daily::CodeError>,
+  daily_done_modal: bool,
+  copied_at: Option<Instant>,
   flight: Option<GuessFlight>,
   menu_scroll: ScrollHandle,
   playing_scroll: ScrollHandle,
@@ -166,6 +170,7 @@ impl MobileSkyShield {
         app.audio_active(window.is_window_active());
         app.set_haptic(crate::haptics::play);
         crate::orientation::apply(app.settings.orientation);
+        crate::notifications::apply(app.settings.daily_notifications);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -189,6 +194,8 @@ impl MobileSkyShield {
       cx,
     );
     let volume_sliders = Self::volume_sliders(&app, cx);
+    let code_input =
+      cx.new(|cx| gpui_kit::base::input::InputState::new(window, cx).placeholder("XXXX-XXXX-XXXX"));
     let mut this = Self {
       volume_sliders,
       app,
@@ -207,6 +214,10 @@ impl MobileSkyShield {
       confirm_stats_reset: false,
       profile_form: None,
       leaderboard: Default::default(),
+      code_input,
+      code_error: None,
+      daily_done_modal: false,
+      copied_at: None,
       flight: None,
       menu_scroll: ScrollHandle::new(),
       playing_scroll: ScrollHandle::new(),
@@ -289,6 +300,52 @@ impl MobileSkyShield {
       .set_offset(gpui::point(px(0.0), px(0.0)));
     self.app.request_start_game(level, true);
     cx.notify();
+  }
+
+  fn start_daily(&mut self, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(cx);
+    }
+    if self.app.daily_record_today().is_some() {
+      self.daily_done_modal = true;
+      cx.notify();
+      return;
+    }
+    self.flight = None;
+    self
+      .playing_scroll
+      .set_offset(gpui::point(px(0.0), px(0.0)));
+    self.app.start_daily(true);
+    cx.notify();
+  }
+
+  fn start_by_code(&mut self, cx: &mut Context<Self>) {
+    let code = self.code_input.read(cx).value().to_string();
+    match self.app.start_by_code(&code, true) {
+      Ok(()) => {
+        self.code_error = None;
+        self.flight = None;
+        self
+          .playing_scroll
+          .set_offset(gpui::point(px(0.0), px(0.0)));
+      }
+      Err(err) => {
+        self.code_error = Some(err);
+      }
+    }
+    cx.notify();
+  }
+
+  fn copy_share_text(&mut self, text: String, cx: &mut Context<Self>) {
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+    self.copied_at = Some(Instant::now());
+    cx.notify();
+  }
+
+  fn report_copied(&self) -> bool {
+    self
+      .copied_at
+      .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(2))
   }
 
   fn accept_tutorial(&mut self, cx: &mut Context<Self>) {
@@ -972,6 +1029,8 @@ impl Render for MobileSkyShield {
       .is_some_and(|form| form.show_rename_form)
     {
       app = app.child(self.render_rename_modal(palette, cx));
+    } else if self.daily_done_modal {
+      app = app.child(self.render_daily_done_modal(palette, cx));
     }
 
     if let Some(id) = toast {

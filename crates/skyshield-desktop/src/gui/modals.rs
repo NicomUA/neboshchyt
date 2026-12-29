@@ -47,31 +47,52 @@ impl SkyShieldApp {
         ActionButtonStyle::modal(palette).full_width(won).grow(!won),
       )
     };
+    let is_daily = mission.is_daily();
+    let share_label = if self.report_copied() {
+      t!("share.copied").to_string()
+    } else {
+      t!("share.button").to_string()
+    };
+    let report = mission.share_report(mission.elapsed(Instant::now()));
     let actions = div()
       .w_full()
       .flex()
-      .when(won, |el| el.flex_col())
-      .when(!won, |el| el.flex_wrap())
+      .flex_col()
       .gap(px(8.0))
       .child(
-        button(retry_id, t!("common.play_again").to_string())
-          .bg(if won {
-            rgb(button_fill)
-          } else {
-            rgba(accent_soft(button_fill))
-          })
-          .border_color(rgb(if self.win_selected == 0 {
-            palette.foreground
-          } else {
-            button_fill
-          }))
-          .text_color(rgb(if won {
-            on_fill_color(button_fill)
-          } else {
-            button_fill
-          }))
-          .on_click(cx.listener(|this, _, window, cx| this.replay(window, cx))),
+        action_button(
+          "share-report-btn",
+          share_label,
+          ActionButtonStyle::modal(palette).full_width(true),
+        )
+        .border_color(rgb(palette.accent))
+        .text_color(rgb(palette.foreground))
+        .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
+        .on_click(cx.listener(move |this, _, _, cx| {
+          this.copy_share_text(report.clone(), cx);
+        })),
       )
+      .when(!is_daily, |el| {
+        el.child(
+          button(retry_id, t!("common.play_again").to_string())
+            .bg(if won {
+              rgb(button_fill)
+            } else {
+              rgba(accent_soft(button_fill))
+            })
+            .border_color(rgb(if self.win_selected == 0 {
+              palette.foreground
+            } else {
+              button_fill
+            }))
+            .text_color(rgb(if won {
+              on_fill_color(button_fill)
+            } else {
+              button_fill
+            }))
+            .on_click(cx.listener(|this, _, window, cx| this.replay(window, cx))),
+        )
+      })
       .child(
         button(menu_id, t!("common.change_difficulty").to_string())
           .border_color(if self.win_selected == 1 {
@@ -96,6 +117,78 @@ impl SkyShieldApp {
       )),
       actions,
     )
+  }
+
+  pub(super) fn render_daily_done_modal(
+    &self,
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> AnyElement {
+    let record = self.app.daily_record_today().cloned();
+    let streak = self.app.daily_streak_today();
+    let share_label = if self.report_copied() {
+      t!("share.copied").to_string()
+    } else {
+      t!("share.button").to_string()
+    };
+    let report = record.as_ref().and_then(|r| r.report.clone());
+    let summary = record.as_ref().map_or_else(
+      || t!("daily.attempt_used").to_string(),
+      |r| {
+        format!(
+          "{} · {} · {}",
+          t!("mission.targets_hit", hits = r.hits, total = r.targets),
+          t!("daily.streak", count = streak),
+          r.mission_code.as_deref().unwrap_or(""),
+        )
+      },
+    );
+    skyshield_components::controls::confirmation::confirmation_modal(
+      "daily-done-overlay",
+      palette,
+      t!("daily.completed").to_string(),
+      div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .child(
+          div()
+            .text_sm()
+            .text_color(rgb(palette.muted))
+            .text_center()
+            .child(summary),
+        )
+        .when_some(report, |el, report| {
+          el.child(
+            action_button(
+              "daily-share-btn",
+              share_label,
+              ActionButtonStyle::modal(palette)
+                .full_width(true)
+                .bg(palette.accent)
+                .border(false)
+                .text_color(on_fill_color(palette.accent)),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+              this.copy_share_text(report.clone(), cx);
+            })),
+          )
+        })
+        .child(
+          action_button(
+            "daily-close-btn",
+            t!("common.back").to_string(),
+            ActionButtonStyle::modal(palette).full_width(true),
+          )
+          .on_click(cx.listener(|this, _, _, cx| {
+            this.daily_done_modal = false;
+            cx.notify();
+          })),
+        )
+        .into_any_element(),
+    )
+    .into_any_element()
   }
 
   pub(super) fn render_tutorial_offer_modal(

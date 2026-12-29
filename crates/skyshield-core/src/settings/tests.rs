@@ -37,6 +37,7 @@ fn settings_round_trip() {
     music_volume: 20,
     effects_volume: 90,
     reduced_motion: true,
+    daily_notifications: true,
     tutorial_completed: true,
   };
   settings.save(&path);
