@@ -207,7 +207,18 @@ pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
       value
     }
     Err(error) => {
-      let damaged = path.with_extension("json.corrupt");
+      let mut damaged = path.with_extension("json.corrupt");
+      if damaged.is_file() {
+        let mut index = 1u32;
+        loop {
+          let candidate = path.with_extension(format!("json.corrupt.{index}"));
+          if !candidate.exists() {
+            damaged = candidate;
+            break;
+          }
+          index += 1;
+        }
+      }
       match std::fs::rename(path, &damaged) {
         Ok(()) => warn(&format!(
           "{} is not valid JSON ({error}); kept as {}",
@@ -278,7 +289,10 @@ pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
   if let Some(home) = DATA_HOME.get() {
     return Some(home.join(name));
   }
-  if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+  if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+    && !xdg.is_empty()
+    && Path::new(&xdg).is_absolute()
+  {
     return Some(PathBuf::from(xdg).join(name));
   }
   std::env::var("HOME")
@@ -302,9 +316,18 @@ pub(crate) fn migrate_legacy_file(file: &str) {
     };
     let old_path = old_dir.join(file);
     if old_path.exists() {
-      let _ = std::fs::create_dir_all(&new_dir);
-      let _ = std::fs::rename(&old_path, &new_path);
-      return;
+      if let Err(error) = std::fs::create_dir_all(&new_dir) {
+        warn(&format!("cannot create {}: {error}", new_dir.display()));
+        return;
+      }
+      match std::fs::rename(&old_path, &new_path) {
+        Ok(()) => return,
+        Err(error) => warn(&format!(
+          "cannot migrate {} to {}: {error}",
+          old_path.display(),
+          new_path.display()
+        )),
+      }
     }
   }
 }

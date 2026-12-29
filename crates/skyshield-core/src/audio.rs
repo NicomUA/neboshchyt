@@ -15,172 +15,7 @@ mod output;
 #[cfg(target_os = "linux")]
 #[path = "audio/linux.rs"]
 mod output;
-#[cfg(target_os = "windows")]
-mod output {
-  use super::OUTPUT_RATE;
-  use std::{
-    cell::UnsafeCell,
-    ffi::c_void,
-    ptr::{addr_of_mut, null_mut},
-    thread,
-    time::{Duration, Instant},
-  };
-
-  const STILL_PLAYING: u32 = 33;
-  const CHUNK: usize = OUTPUT_RATE / 100;
-
-  #[repr(C, packed)]
-  struct WaveFormat {
-    tag: u16,
-    channels: u16,
-    rate: u32,
-    bytes_per_second: u32,
-    block_align: u16,
-    bits: u16,
-    extra_size: u16,
-  }
-
-  #[repr(C)]
-  #[derive(Default)]
-  struct WaveHeader {
-    data: *mut i16,
-    len: u32,
-    recorded: u32,
-    user: usize,
-    flags: u32,
-    loops: u32,
-    next: *mut WaveHeader,
-    reserved: usize,
-  }
-
-  #[link(name = "winmm")]
-  unsafe extern "system" {
-    fn waveOutOpen(
-      device: *mut *mut c_void,
-      id: u32,
-      format: *const WaveFormat,
-      callback: usize,
-      instance: usize,
-      flags: u32,
-    ) -> u32;
-    fn waveOutPrepareHeader(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
-    fn waveOutWrite(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
-    fn waveOutUnprepareHeader(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
-    fn waveOutReset(device: *mut c_void) -> u32;
-    fn waveOutClose(device: *mut c_void) -> u32;
-  }
-
-  const HEADER_SIZE: u32 = size_of::<WaveHeader>() as u32;
-
-  struct Buffer {
-    header: WaveHeader,
-    samples: [i16; CHUNK],
-  }
-
-  pub(super) struct Output {
-    device: *mut c_void,
-    buffers: [Option<Box<UnsafeCell<Buffer>>>; 3],
-    prepared: [bool; 3],
-    next: usize,
-  }
-
-  impl Output {
-    pub(super) fn open() -> Option<Self> {
-      let format = WaveFormat {
-        tag: 1,
-        channels: 1,
-        rate: OUTPUT_RATE as u32,
-        bytes_per_second: (2 * OUTPUT_RATE) as u32,
-        block_align: 2,
-        bits: 16,
-        extra_size: 0,
-      };
-      let mut device = null_mut();
-      // WAVE_MAPPER selects the default device; no callback runs on the frontend.
-      if unsafe { waveOutOpen(&mut device, u32::MAX, &format, 0, 0, 0) } != 0 {
-        return None;
-      }
-      Some(Self {
-        device,
-        buffers: std::array::from_fn(|_| {
-          Some(Box::new(UnsafeCell::new(Buffer {
-            header: WaveHeader::default(),
-            samples: [0; CHUNK],
-          })))
-        }),
-        prepared: [false; 3],
-        next: 0,
-      })
-    }
-
-    pub(super) fn rate(&self) -> usize {
-      OUTPUT_RATE
-    }
-
-    pub(super) fn write(&mut self, samples: &[i16]) -> Option<()> {
-      if samples.len() > CHUNK {
-        return None;
-      }
-      let index = self.next;
-      let buffer = self.buffers[index].as_ref()?.get();
-      let header = unsafe { addr_of_mut!((*buffer).header) };
-      if self.prepared[index] {
-        let deadline = Instant::now() + Duration::from_millis(100);
-        loop {
-          // WinMM owns the header and samples until unprepare succeeds.
-          match unsafe { waveOutUnprepareHeader(self.device, header, HEADER_SIZE) } {
-            0 => break,
-            STILL_PLAYING if Instant::now() < deadline => thread::sleep(Duration::from_millis(1)),
-            _ => return None,
-          }
-        }
-        self.prepared[index] = false;
-      }
-      unsafe {
-        let data = addr_of_mut!((*buffer).samples).cast::<i16>();
-        data.copy_from_nonoverlapping(samples.as_ptr(), samples.len());
-        header.write(WaveHeader {
-          data,
-          len: size_of_val(samples) as u32,
-          ..WaveHeader::default()
-        });
-        if waveOutPrepareHeader(self.device, header, HEADER_SIZE) != 0 {
-          return None;
-        }
-        self.prepared[index] = true;
-        if waveOutWrite(self.device, header, HEADER_SIZE) != 0 {
-          return None;
-        }
-      }
-      self.next = (index + 1) % self.buffers.len();
-      Some(())
-    }
-  }
-
-  impl Drop for Output {
-    fn drop(&mut self) {
-      unsafe {
-        waveOutReset(self.device);
-        for (slot, prepared) in self.buffers.iter_mut().zip(self.prepared) {
-          if let Some(buffer) = slot.take()
-            && prepared
-            && waveOutUnprepareHeader(
-              self.device,
-              addr_of_mut!((*buffer.get()).header),
-              HEADER_SIZE,
-            ) != 0
-          {
-            // A failed driver must not retain pointers into freed memory.
-            std::mem::forget(buffer);
-          }
-        }
-        waveOutClose(self.device);
-      }
-    }
-  }
-}
 #[cfg(not(any(
-  target_os = "windows",
   target_os = "android",
   target_os = "macos",
   target_os = "ios",
@@ -264,7 +99,6 @@ pub enum Availability {
 impl Default for Availability {
   fn default() -> Self {
     if cfg!(any(
-      target_os = "windows",
       target_os = "android",
       target_os = "macos",
       target_os = "ios",
@@ -553,7 +387,8 @@ fn run(
         volumes.0.load(Relaxed).to_le_bytes(),
       );
       if device.write(samples).is_none() {
-        status.set(Availability::Unavailable);
+        // Allow later cues to reopen the device after a transient disconnect.
+        status.set(Availability::Checking);
         return None;
       }
       // Let queued samples reach the device before closing the idle stream.
