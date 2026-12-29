@@ -16,7 +16,7 @@
 | Gradle namespace          | `ua.com.nicom.skyshield`                                                 |
 | minSdk / compile / target | 26 / 36 / 36                                                             |
 | NDK / ABI                 | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
-| Signing                   | release APK is debug-signed; no keystore exists in the repo or CI        |
+| Signing                   | local release APK is debug-signed; CI release builds sign APK/AAB from `ANDROID_KEYSTORE_*` secrets |
 
 CI installs JDK 17 and 25; Gradle's daemon criteria request JDK 25. The Rust build uses `RUST_FONTCONFIG_DLOPEN=on`; build commands are in the README.
 
@@ -33,13 +33,12 @@ Android status-bar styling is currently an experimental workaround: Rust forward
 
 ## CI and releases
 
-| Workflow      | Trigger                                 | Does                                                                 |
-| ------------- | --------------------------------------- | -------------------------------------------------------------------- |
-| `test.yml`    | pull requests, called by release        | Desktop and mobile tests, iOS cross-check on Linux                   |
-| `release.yml` | push to `main`                          | Test, bump patch version, build, create the release                  |
-| `publish.yml` | called by release, or manual with a tag | Homebrew cask and Google Play; skipped when their secrets are unset. |
+| Workflow      | Trigger                                        | Does                                                                                |
+| ------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `test.yml`    | pull requests, called by release, manual       | Desktop and mobile tests, iOS cross-check on Linux (plus Android debug APK on PRs)  |
+| `release.yml` | manual (`workflow_dispatch`, `bump` choice)    | Bump version, test, build, create GitHub Release, update Homebrew and Google Play   |
 
-`release.yml` bumps both crates and lockfiles, creates a local snapshot commit, and builds Linux x86_64/arm64, Apple Silicon macOS, Android and the iOS simulator in parallel before writing `SHA256SUMS`, pushing the tested commit, and creating the tag and release. `publish.yml` gates Homebrew and Google Play independently on `HOMEBREW_TAP_TOKEN` (needs write access to `NicomUA/homebrew-tap`) and `GOOGLE_PLAY_SERVICE_ACCOUNT`; install with `brew install --cask NicomUA/tap/neboshchyt`.
+`release.yml` takes a `bump` choice (`patch`, `minor`, or `major`, defaulting to `patch`), updates `Cargo.toml` and `Cargo.lock` in a local snapshot commit, and runs tests plus Linux x86_64/arm64, Apple Silicon macOS, and signed Android builds in parallel (iOS simulator build is kept commented out as a template). Android APK/AAB signatures are verified inside `.github/actions/build-android/action.yml` right after assembly. If every check and build passes, a single final `publish` job writes `SHA256SUMS`, pushes the tested commit, creates or updates the GitHub Release, updates the Homebrew cask using the checksum from `SHA256SUMS` when `HOMEBREW_TAP_TOKEN` is set (install with `brew install --cask NicomUA/tap/neboshchyt`), and uploads the AAB to Google Play Closed testing (Alpha) when `GOOGLE_PLAY_SERVICE_ACCOUNT` is set.
 
 Release assets in `NicomUA/neboshchyt`:
 
@@ -47,13 +46,11 @@ Release assets in `NicomUA/neboshchyt`:
 - `skyshield-game-linux.desktop`, `skyshield-game-linux.png`
 - `skyshield-game-macos.zip`
 - `skyshield-game-android-arm64.apk`
-- `skyshield-game-ios-simulator.zip`
 - `skyshield-game-linux.debug`, `skyshield-game-linux-arm64.debug`
 - `skyshield-game-macos.dSYM.zip`
-- `skyshield-game-ios-simulator.dSYM.zip`
 - `SHA256SUMS`
 
-`script/install.sh` checks downloads against `SHA256SUMS` when available. Its Linux desktop integration requests `ua.com.nicom.skyshield.desktop` and `.png`, which do not match the release asset names above.
+`script/install.sh` verifies downloads against `SHA256SUMS` and installs `skyshield-game-linux.desktop` and `skyshield-game-linux.png` under `ua.com.nicom.skyshield.*` on Linux.
 
 ## Crash diagnostics
 

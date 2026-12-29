@@ -141,5 +141,9 @@ runs:
           echo "::error::AAB is missing native debug symbols for libskyshield_game.so"
           exit 1
         }
+        if [[ -n "${ANDROID_KEYSTORE_FILE:-}" ]]; then
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+        fi
         echo "apk-path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
         echo "aab-path=android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"

@@ -2,6 +2,15 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump type
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
 
 concurrency:
   group: release-${{ github.ref }}
@@ -27,8 +36,10 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Bump patch version
+      - name: Bump version
         id: bump
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
         run: |
           set -euo pipefail
           CURRENT=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
@@ -37,7 +48,15 @@ jobs:
             exit 1
           fi
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-          NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+          case "$BUMP" in
+            patch) NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+            minor) NEW_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
+            major) NEW_VERSION="$((MAJOR + 1)).0.0" ;;
+            *)
+              echo "Unsupported bump type: $BUMP (expected patch, minor, or major)" >&2
+              exit 1
+              ;;
+          esac
           sed "1,/^version = /s/^version = .*/version = \"$NEW_VERSION\"/" Cargo.toml > Cargo.toml.tmp
           mv Cargo.toml.tmp Cargo.toml
           for pkg in skyshield-core skyshield-locales skyshield-components skyshield-cli skyshield-desktop skyshield-game-android; do
@@ -245,7 +264,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  publish-release:
+  publish:
+    name: Publish release and stores
     needs:
       - prepare-release
       - test
@@ -258,6 +278,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: ./.github/actions/restore-release-source
         with:
           sha: ${{ needs.prepare-release.outputs.sha }}
@@ -265,23 +288,16 @@ jobs:
         with:
           pattern: asset-*
           path: dist
-      - name: Set up Android SDK for artifact verification
-        uses: android-actions/setup-android@v4
-      - name: Verify Android release artifacts
-        run: |
-          set -euo pipefail
-          sdkmanager "build-tools;36.0.0"
-          APK="dist/asset-android-apk/skyshield-game-android-arm64.apk"
-          AAB="dist/asset-android-aab/skyshield-game-android-arm64.aab"
-          test -s "$APK"
-          test -s "$AAB"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          jarsigner -verify "$AAB"
-      - name: Push the tested commit and create or update the GitHub Release
+
+      - name: Push tested commit and create or update GitHub Release
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: v${{ needs.prepare-release.outputs.version }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
         run: |
+          set -euo pipefail
           assets=(
             dist/asset-linux-binary/skyshield-game-linux
             dist/asset-linux-arm64-binary/skyshield-game-linux-arm64
@@ -295,12 +311,17 @@ jobs:
             # dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
             # dist/asset-ios-dsym/skyshield-game-ios-simulator.dSYM.zip
           )
+          test -s dist/asset-android-aab/skyshield-game-android-arm64.aab
           # These exact filenames are also the installer's checksum lookup keys.
           for asset in "${assets[@]}"; do
+            test -s "$asset"
             checksum=$(sha256sum < "$asset")
             printf '%s  %s\n' "${checksum%% *}" "${asset##*/}"
           done > SHA256SUMS
-          # If main advanced, fail rather than rebasing onto untested code.
+          macos_sha256=$(awk '$2 == "skyshield-game-macos.zip" { print $1 }' SHA256SUMS)
+          test -n "$macos_sha256"
+
+          # If main advanced with another commit, fail rather than rebasing onto untested code.
           git push origin HEAD:refs/heads/main
 
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -311,9 +332,141 @@ jobs:
               --target "$(git rev-parse HEAD)" --title "$TAG" --generate-notes
           fi
 
-  publish:
-    needs: [prepare-release, publish-release]
-    uses: ./.github/workflows/publish.yml
-    with:
-      tag: v${{ needs.prepare-release.outputs.version }}
-    secrets: inherit
+          {
+            printf 'macos-sha256=%s\n' "$macos_sha256"
+            if [[ -n "$HOMEBREW_TAP_TOKEN" ]]; then echo 'has-homebrew=true'; else echo 'has-homebrew=false'; fi
+            if [[ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT" ]]; then echo 'has-play=true'; else echo 'has-play=false'; fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Update Homebrew tap
+        if: steps.release.outputs.has-homebrew == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          SHA256: ${{ steps.release.outputs.macos-sha256 }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          tap_dir="${RUNNER_TEMP}/homebrew-tap"
+          rm -rf "$tap_dir"
+          gh repo clone NicomUA/homebrew-tap "$tap_dir"
+          mkdir -p "$tap_dir/Casks"
+          sed -e "s/__VERSION__/${VERSION}/g" \
+              -e "s/__SHA256__/${SHA256}/g" \
+              packaging/homebrew/neboshchyt.cask.rb > "$tap_dir/Casks/neboshchyt.rb"
+          cd "$tap_dir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/neboshchyt.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew cask already at ${VERSION}"
+            exit 0
+          fi
+          git commit -m "neboshchyt ${VERSION}"
+          git push
+
+      - name: Write Play release notes from commits since the previous release
+        if: steps.release.outputs.has-play == 'true'
+        env:
+          TAG: v${{ needs.prepare-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          PREV=$(git describe --tags --abbrev=0 "${TAG}^")
+          mkdir -p play-notes
+          git log --no-merges --extended-regexp --grep='^(feat|fix)(\([^)]*\))?!?: ' \
+            --pretty='- %s' "${PREV}..${TAG}" > commits.txt
+          if [[ ! -s commits.txt ]]; then
+            echo "Maintenance release." > commits.txt
+          fi
+          # Play caps release notes at 500 characters; drop whole lines past the cap.
+          awk '{ n = length($0) + 1; if (total + n > 500) exit; print; total += n }' \
+            commits.txt > play-notes/whatsnew-en-US
+          cat play-notes/whatsnew-en-US
+
+      # Closed testing (Alpha) is the track that must finish before production
+      # access: 12 testers opted in continuously for 14 days, then
+      # Dashboard -> Apply for production. Add internal to tracks for a
+      # quick pre-release sanity check (internal releases skip review).
+      - name: Upload to Google Play Closed testing (Alpha)
+        if: steps.release.outputs.has-play == 'true'
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          packageName: ua.com.nicom.skyshield
+          releaseFiles: dist/asset-android-aab/skyshield-game-android-arm64.aab
+          tracks: alpha
+          status: completed
+          releaseName: v${{ needs.prepare-release.outputs.version }}
+          whatsNewDirectory: play-notes
+
+      # Open testing (Beta) needs production access first on personal accounts
+      # created after Nov 13, 2023; enable once the closed test is accepted.
+      # - name: Upload to Google Play Open testing (Beta)
+      #   uses: r0adkll/upload-google-play@v1.1.5
+      #   with:
+      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+      #     packageName: ua.com.nicom.skyshield
+      #     releaseFiles: dist/asset-android-aab/skyshield-game-android-arm64.aab
+      #     tracks: beta
+      #     status: completed
+      #     releaseName: v${{ needs.prepare-release.outputs.version }}
+
+      # Production is promoted in Play Console (Testing -> Alpha/Beta ->
+      # Promote release -> Production, optionally staged) so the reviewed
+      # bundle is reused. Re-uploading the same AAB here fails Play's
+      # version-code checks; automate via the Publisher API promote call only
+      # if Console promotion stops being enough.
+      # - name: Upload to Google Play Production
+      #   uses: r0adkll/upload-google-play@v1.1.5
+      #   with:
+      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+      #     packageName: ua.com.nicom.skyshield
+      #     releaseFiles: dist/asset-android-aab/skyshield-game-android-arm64.aab
+      #     tracks: production
+      #     status: inProgress
+      #     userFraction: 0.1
+      #     releaseName: v${{ needs.prepare-release.outputs.version }}
+
+  # Flatpak publish — disabled for now.
+  # Uncomment once the Flathub submission repo is public and FLATHUB_TOKEN is configured.
+  # flatpak:
+  #   name: Publish Flatpak to Flathub
+  #   needs: [prepare-release, publish]
+  #   runs-on: ubuntu-24.04
+  #   permissions:
+  #     contents: read
+  #     # The Flathub bot opens a PR against the submission repo on our behalf.
+  #     pull-requests: write
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       with:
+  #         ref: refs/tags/v${{ needs.prepare-release.outputs.version }}
+  #         persist-credentials: false
+  #     - name: Stage Flatpak manifest for v${{ needs.prepare-release.outputs.version }}
+  #       id: stage
+  #       run: |
+  #         set -euo pipefail
+  #         TAG="v${{ needs.prepare-release.outputs.version }}"
+  #         VERSION="${TAG#v}"
+  #         URL="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz"
+  #         CHECKSUM=$(curl -fsSL "$URL" | sha256sum | cut -d ' ' -f 1)
+  #         printf 'version=%s\nsha256=%s\n' "$VERSION" "$CHECKSUM" >> "$GITHUB_OUTPUT"
+  #     - name: Update Flathub manifest
+  #       uses: flathub/flathub-github-actions@update-manifest
+  #       with:
+  #         target-manifest: ua.com.nicom.skyshield.yml
+  #         source-repo: ${{ github.repository }}
+  #         version: ${{ steps.stage.outputs.version }}
+  #         url: https://github.com/${{ github.repository }}/archive/refs/tags/${{ needs.prepare-release.outputs.version }}.tar.gz
+  #         sha256: ${{ steps.stage.outputs.sha256 }}
+  #     - name: Open pull request
+  #       if: success()
+  #       uses: peter-evans/create-pull-request@v7
+  #       with:
+  #         token: ${{ secrets.FLATHUB_TOKEN }}
+  #         commit-message: "Bump v${{ needs.prepare-release.outputs.version }}"
+  #         title: "Sky Shield ${{ steps.stage.outputs.version }}"
+  #         body: "Automated update for v${{ needs.prepare-release.outputs.version }}"
+  #         branch: update-v${{ needs.prepare-release.outputs.version }}
+  #         base: master
