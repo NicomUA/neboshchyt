@@ -334,8 +334,9 @@ mod tests {
   fn mission_code_rejects_tampered_checksum_and_bad_chars() {
     let code = encode_mission_code(MissionConfig::preset(Level::Hard), 42);
     let mut chars: Vec<char> = code.chars().collect();
-    let last = chars.len() - 1;
-    chars[last] = if chars[last] == 'A' { 'B' } else { 'A' };
+    // Mutate a non-padding character inside the CRC byte (the final char carries 4 padding bits).
+    let idx = chars.len() - 2;
+    chars[idx] = if chars[idx] == 'A' { 'B' } else { 'A' };
     let tampered: String = chars.into_iter().collect();
     assert_eq!(
       decode_mission_code(&tampered),
