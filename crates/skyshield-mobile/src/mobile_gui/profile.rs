@@ -210,9 +210,19 @@ impl MobileSkyShield {
         .border_color(rgba(border_strong(palette.accent)))
         .text_sm()
         .text_color(rgb(palette.accent))
-        .font(mission_assets::icon_font())
         .cursor_pointer()
-        .child("✎")
+        .child(
+          gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Svg,
+            format!(
+              r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#{color:06x}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>"#,
+              color = palette.accent
+            )
+            .into_bytes(),
+          )))
+          .size(px(16.0))
+          .flex_none(),
+        )
         .on_click(cx.listener(move |this, _, window, cx| {
           if let Some(form) = &mut this.profile_form {
             form

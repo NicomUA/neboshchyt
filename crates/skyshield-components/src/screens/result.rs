@@ -180,11 +180,11 @@ pub fn result_modal(
                 .border_1()
                 .border_color(border)
                 .px(px(12.0))
-                .py(px(6.0))
+                .py(px(8.0))
                 .flex()
+                .flex_col()
                 .items_center()
-                .justify_between()
-                .gap(px(8.0))
+                .gap(px(2.0))
                 .child(
                   div()
                     .text_xs()
@@ -193,7 +193,9 @@ pub fn result_modal(
                 )
                 .child(
                   div()
-                    .text_sm()
+                    .w_full()
+                    .text_center()
+                    .text_xs()
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(palette.foreground))
                     .child(mission.code()),
