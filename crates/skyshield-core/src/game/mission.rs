@@ -15,7 +15,7 @@ pub enum Movement {
   Continuous,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MissionConfig {
   pub level: Option<Level>,
   pub min: u8,

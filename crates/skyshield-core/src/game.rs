@@ -19,7 +19,7 @@ pub enum Step {
 // Stats key for custom rounds; persisted like `Level::stat_key`, never localized.
 pub const CUSTOM_KEY: &str = "Custom";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
   Easy,
   Medium,
