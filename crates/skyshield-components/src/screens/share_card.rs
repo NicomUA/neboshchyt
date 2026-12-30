@@ -204,12 +204,12 @@ fn draw_text(
   img: &mut RgbaImage,
   font: &FontArc,
   text: &str,
-  x: f32,
-  baseline_y: f32,
+  pos: (f32, f32),
   scale: PxScale,
   max_width: f32,
   color: Rgba<u8>,
 ) {
+  let (x, baseline_y) = pos;
   let scaled = font.as_scaled(scale);
   let mut cursor_x = x;
   let limit_x = x + max_width.max(0.0);
@@ -245,19 +245,18 @@ fn draw_text_centered(
   img: &mut RgbaImage,
   font: &FontArc,
   text: &str,
-  center_x: f32,
-  baseline_y: f32,
+  pos: (f32, f32),
   scale: PxScale,
   max_width: f32,
   color: Rgba<u8>,
 ) {
+  let (center_x, baseline_y) = pos;
   let w = measure_text(font, text, scale).min(max_width.max(0.0));
   draw_text(
     img,
     font,
     text,
-    center_x - w * 0.5,
-    baseline_y,
+    (center_x - w * 0.5, baseline_y),
     scale,
     max_width,
     color,
@@ -338,8 +337,7 @@ pub fn render_share_card_png(
     &mut img,
     font,
     data.status_label,
-    badge_x as f32 + badge_w as f32 * 0.5,
-    badge_baseline,
+    (badge_x as f32 + badge_w as f32 * 0.5, badge_baseline),
     badge_scale,
     badge_w as f32 - 16.0,
     status_color,
@@ -352,8 +350,7 @@ pub fn render_share_card_png(
     &mut img,
     font,
     data.title,
-    content_x as f32,
-    title_baseline,
+    (content_x as f32, title_baseline),
     title_scale,
     title_max_w,
     fg,
@@ -399,8 +396,9 @@ pub fn render_share_card_png(
         let cx = start_x + col_idx as i32 * step_i;
         let hex = match dot {
           ShareDot::Hit => palette.win,
+          ShareDot::Hot => palette.hot,
           ShareDot::Warm => palette.warm,
-          ShareDot::Cold => palette.hot,
+          ShareDot::Cold => palette.cold,
         };
         fill_circle(&mut img, cx, cy, dot_r, rgb_to_rgba(hex, 255));
       }
@@ -435,8 +433,7 @@ pub fn render_share_card_png(
           &mut img,
           font,
           overflow,
-          ox,
-          pip_y as f32 + overflow_scale.y * 0.34,
+          (ox, pip_y as f32 + overflow_scale.y * 0.34),
           overflow_scale,
           140.0,
           muted,
@@ -474,8 +471,7 @@ pub fn render_share_card_png(
       &mut img,
       font,
       label,
-      tx as f32 + tile_w as f32 * 0.5,
-      tiles_y as f32 + 52.0,
+      (tx as f32 + tile_w as f32 * 0.5, tiles_y as f32 + 52.0),
       lbl_scale,
       inner_w,
       muted,
@@ -484,8 +480,7 @@ pub fn render_share_card_png(
       &mut img,
       font,
       value,
-      tx as f32 + tile_w as f32 * 0.5,
-      tiles_y as f32 + 122.0,
+      (tx as f32 + tile_w as f32 * 0.5, tiles_y as f32 + 122.0),
       val_scale,
       inner_w,
       fg,
@@ -522,8 +517,7 @@ pub fn render_share_card_png(
     &mut img,
     font,
     data.code_label,
-    (w / 2) as f32,
-    code_box_y as f32 + 54.0,
+    ((w / 2) as f32, code_box_y as f32 + 54.0),
     code_lbl_scale,
     code_inner_w,
     muted,
@@ -532,8 +526,7 @@ pub fn render_share_card_png(
     &mut img,
     font,
     code_text,
-    (w / 2) as f32,
-    code_box_y as f32 + 126.0,
+    ((w / 2) as f32, code_box_y as f32 + 126.0),
     code_val_scale,
     code_inner_w,
     fg,

@@ -531,6 +531,13 @@ impl SkyShieldApp {
       }
       return;
     }
+    if self.daily_done_modal {
+      if matches!(key, "escape" | "enter") {
+        self.daily_done_modal = false;
+        cx.notify();
+      }
+      return;
+    }
     if self
       .profile_form
       .as_ref()
@@ -668,12 +675,15 @@ impl SkyShieldApp {
               }
             }
             "y" | "r" => self.replay(window, cx),
-            "n" => cx.quit(),
+            "n" => {
+              self.confirm_quit = true;
+              cx.notify();
+            }
             _ => {}
           }
         } else {
           match key {
-            "r" => self.replay(window, cx),
+            "r" if self.app.accepts_guesses() => self.replay(window, cx),
             "left" | "right" | "up" | "down" if self.app.accepts_guesses() => {
               let len = self
                 .app
@@ -795,6 +805,9 @@ impl Render for SkyShieldApp {
         .detach();
       }
     }
+    if self.app.outcome().is_some() {
+      self.maybe_submit_mission(cx);
+    }
     let animate = matches!(self.app.screen, Screen::Playing)
       && !self.app.hint_menu_open()
       && self
@@ -805,7 +818,8 @@ impl Render for SkyShieldApp {
     if self.app.mission_needs_frame() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
-    if !self.app.hint_menu_open()
+    if !reduced_motion
+      && !self.app.hint_menu_open()
       && self
         .app
         .tutorial_step()

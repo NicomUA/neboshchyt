@@ -619,6 +619,9 @@ impl AppState {
 
   pub fn replay(&mut self) {
     if let Some(mission) = &self.mission {
+      if mission.is_daily() {
+        return;
+      }
       if mission.is_tutorial() {
         self.start_tutorial(true);
       } else {

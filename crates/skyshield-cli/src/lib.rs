@@ -442,7 +442,7 @@ fn handle_key(
     Screen::Stats => {}
     Screen::CustomSetup(setup) => next_screen = setup.handle_key(code).map(mission_screen),
     Screen::Mission(mission) => match (mission.state.phase(), code) {
-      (Phase::Finished(_), KeyCode::Char('y') | KeyCode::Enter) => {
+      (Phase::Finished(_), KeyCode::Char('y') | KeyCode::Enter) if !mission.state.is_daily() => {
         next_screen = Some(mission_screen(mission.state.config()));
       }
       (Phase::Finished(Outcome::Won), KeyCode::Char('n')) => return KeyAction::Quit,
