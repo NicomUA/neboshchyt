@@ -27,6 +27,7 @@ use std::time::Instant;
 use skyshield_components::{mission_assets, volume};
 
 mod achievements;
+mod custom_setup;
 mod leaderboard;
 mod menu;
 mod modals;

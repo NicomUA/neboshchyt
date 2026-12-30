@@ -1,25 +1,23 @@
 use gpui_kit::base::slider::SliderState;
 use gpui_kit::component::{
   Disableable, IndexPath,
-  button::{Button, ButtonCustomVariant, ButtonVariants},
+  button::{Button, ButtonVariants},
   select::{SelectEvent, SelectState},
 };
 use gpui_kit::prelude::FluentBuilder;
 
 use skyshield_components::controls::{
-  button::{ActionButtonStyle, BackButtonVariant, action_button, back_button, tutorial_button},
+  button::{BackButtonVariant, back_button, tutorial_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
   segmented::SegmentedControl,
   select::{
     LanguageIconStyle, LanguageOption, SelectOption, SelectStyle, language_options, select,
   },
-  slider::{SLIDER_PREFERRED_WIDTH, SliderControlProps, slider_control, slider_control_layout},
-  stepper::{NumberStepper, number_stepper},
+  slider::slider_control_layout,
   switch::switch_row,
 };
 
-use super::gui_theme::on_fill_color;
 use super::*;
 use skyshield_core::game::mission::Movement;
 use skyshield_core::settings::{AmbientTrack, ambient_track_label};
@@ -397,218 +395,6 @@ impl SkyShieldApp {
                     setting_row(palette).child(toggle)
                   }),
               ),
-          ),
-      )
-      .into_any_element()
-  }
-
-  pub(super) fn render_custom_setup(
-    &self,
-    palette: GuiPalette,
-    config: MissionConfig,
-    cx: &mut Context<Self>,
-  ) -> AnyElement {
-    let back = back_button(
-      "custom-back",
-      t!("common.back").to_string(),
-      palette,
-      BackButtonVariant::Icon,
-      cx,
-    )
-    .cursor_pointer()
-    .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
-    let fill = rgb(palette.accent).into();
-    let start = Button::new("custom-start")
-      .cursor_pointer()
-      .custom(
-        ButtonCustomVariant::new(cx)
-          .color(fill)
-          .hover(fill)
-          .active(fill)
-          .foreground(rgb(on_fill_color(palette.accent)).into()),
-      )
-      .w_full()
-      .h(px(52.0))
-      .rounded(px(12.0))
-      .bg(rgb(palette.accent))
-      .text_color(rgb(on_fill_color(palette.accent)))
-      .font_weight(FontWeight::BOLD)
-      .text_lg()
-      .label(t!("custom.start").to_string())
-      .on_click(cx.listener(|this, _, window, cx| this.start_custom_game(window, cx)));
-
-    panel_scroll("custom-scroll")
-      .child(
-        panel_column()
-          .child(panel_heading(palette, t!("custom.title").to_string(), back))
-          .children(
-            CustomField::ALL
-              .into_iter()
-              .enumerate()
-              .map(|(index, field)| match field {
-                CustomField::Movement => div()
-                  .flex()
-                  .items_center()
-                  .justify_between()
-                  .gap(px(8.0))
-                  .min_h(px(58.0))
-                  .border_b_1()
-                  .border_color(rgba(border_strong(palette.muted)))
-                  .child(
-                    div()
-                      .flex_1()
-                      .min_w(px(0.0))
-                      .text_sm()
-                      .child(CustomField::Movement.label()),
-                  )
-                  .child(div().w(px(180.0)).flex_none().child(select(
-                    &self.movement_picker,
-                    "custom-movement",
-                    CustomField::Movement.label(),
-                    SelectStyle::new(palette, 44.0),
-                  )))
-                  .into_any_element(),
-                CustomField::TimeLimit => {
-                  let time_text = config.time_limit.map_or_else(
-                    || "∞".to_string(),
-                    |limit| t!("custom.seconds", seconds = limit.as_secs()).to_string(),
-                  );
-                  let toggle = switch_row(
-                    "custom-time-limit",
-                    String::new(),
-                    config.time_limit.is_some(),
-                    palette,
-                    self.app.settings.reduced_motion,
-                    cx,
-                  )
-                  .accessibility_label(CustomField::TimeLimit.label())
-                  .cursor_pointer()
-                  .w(px(48.0))
-                  .flex_none()
-                  .on_click(cx.listener(|this, _, window, cx| {
-                    let enabled = matches!(
-                      this.app.screen,
-                      Screen::CustomSetup(current) if current.time_limit.is_some()
-                    );
-                    let seconds = if enabled { 0 } else { 5 };
-                    this
-                      .app
-                      .set_custom_time_limit((seconds > 0).then_some(seconds));
-                    this
-                      .time_slider
-                      .update(cx, |state, cx| state.set_value(seconds as f32, window, cx));
-                    cx.notify();
-                  }));
-                  div()
-                    .flex()
-                    .items_center()
-                    .min_h(px(58.0))
-                    .border_b_1()
-                    .border_color(rgba(border_strong(palette.muted)))
-                    .child(slider_control_layout(
-                      slider_control(
-                        &self.time_slider,
-                        SliderControlProps {
-                          label: CustomField::TimeLimit.label(),
-                          value_text: time_text,
-                          segments: 10,
-                          bar_width: SLIDER_PREFERRED_WIDTH,
-                          value_width: 56.0,
-                          enabled: config.time_limit.is_some(),
-                          available: true,
-                          palette,
-                        },
-                        cx,
-                      ),
-                      toggle,
-                      56.0,
-                    ))
-                    .into_any_element()
-                }
-                _ => number_stepper(
-                  NumberStepper {
-                    down_id: "custom-step-down",
-                    up_id: "custom-step-up",
-                    index,
-                    label: div()
-                      .flex_1()
-                      .min_w(px(0.0))
-                      .text_sm()
-                      .child(field.label())
-                      .into_any_element(),
-                    value: div()
-                      .min_w(px(56.0))
-                      .flex_1()
-                      .text_center()
-                      .font_weight(FontWeight::BOLD)
-                      .text_size(px(22.0))
-                      .child(field.value(config))
-                      .into_any_element(),
-                    accessibility_base: field.label(),
-                    wide: false,
-                    palette,
-                  },
-                  cx.listener(move |this, _, _, cx| {
-                    this.app.step_custom(field, Step::Down);
-                    cx.notify();
-                  }),
-                  cx.listener(move |this, _, _, cx| {
-                    this.app.step_custom(field, Step::Up);
-                    cx.notify();
-                  }),
-                  cx,
-                ),
-              }),
-          )
-          .child(start)
-          .child(
-            div()
-              .w_full()
-              .pt(px(12.0))
-              .mt(px(4.0))
-              .border_t_1()
-              .border_color(rgba(border_strong(palette.muted)))
-              .flex()
-              .flex_col()
-              .gap(px(8.0))
-              .child(
-                div()
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.muted))
-                  .child(t!("code.label").to_string()),
-              )
-              .child(
-                div()
-                  .flex()
-                  .items_center()
-                  .gap(px(8.0))
-                  .child(
-                    div()
-                      .flex_1()
-                      .min_w(px(0.0))
-                      .child(gpui_kit::base::input::Input::new(&self.code_input)),
-                  )
-                  .child(
-                    action_button(
-                      "custom-code-launch",
-                      t!("code.start").to_string(),
-                      ActionButtonStyle::compact(palette)
-                        .bg(palette.accent)
-                        .border(false)
-                        .text_color(on_fill_color(palette.accent)),
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| this.start_by_code(window, cx))),
-                  ),
-              )
-              .when(self.code_error.is_some(), |el| {
-                el.child(
-                  div()
-                    .text_xs()
-                    .text_color(rgb(palette.hot))
-                    .child(t!("code.invalid").to_string()),
-                )
-              }),
           ),
       )
       .into_any_element()

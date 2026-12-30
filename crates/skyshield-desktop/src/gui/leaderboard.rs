@@ -135,6 +135,7 @@ impl SkyShieldApp {
           select_all,
           select_week,
           open_profile,
+          reduced_motion: self.app.settings.reduced_motion,
         },
       ))
       .into_any_element()
