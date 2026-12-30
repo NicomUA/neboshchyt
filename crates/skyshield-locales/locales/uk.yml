@@ -322,6 +322,7 @@ profile.restore_warning: "Це перезапише вашу локальну с
 profile.restore_confirm: "Перенести"
 profile.restored: "Прогрес відновлено з сервера."
 leaderboard.title: "Рейтинг"
+leaderboard.rank_up: "Вітаємо! Ви піднялися на #%{rank} у рейтингу"
 leaderboard.period_all: "Весь час"
 leaderboard.period_week: "Цього тижня"
 leaderboard.loading: "Завантаження рейтингу..."

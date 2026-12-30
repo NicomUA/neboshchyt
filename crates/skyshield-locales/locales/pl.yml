@@ -322,6 +322,7 @@ profile.restore_warning: "To nadpisze Twoje lokalne statystyki i osiągnięcia d
 profile.restore_confirm: "Przywróć"
 profile.restored: "Postęp przywrócony z serwera."
 leaderboard.title: "Ranking"
+leaderboard.rank_up: "Gratulacje! Nowa pozycja w rankingu: #%{rank}!"
 leaderboard.period_all: "Cały czas"
 leaderboard.period_week: "Ten tydzień"
 leaderboard.loading: "Ładowanie rankingu..."

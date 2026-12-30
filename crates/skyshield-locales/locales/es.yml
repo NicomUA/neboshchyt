@@ -322,6 +322,7 @@ profile.restore_warning: "Esto sobrescribirá tus estadísticas y logros locales
 profile.restore_confirm: "Restaurar"
 profile.restored: "Progreso restaurado desde el servidor."
 leaderboard.title: "Clasificación"
+leaderboard.rank_up: "¡Felicidades! Subiste al puesto #%{rank} en la clasificación"
 leaderboard.period_all: "Todo el tiempo"
 leaderboard.period_week: "Esta semana"
 leaderboard.loading: "Cargando clasificación..."
