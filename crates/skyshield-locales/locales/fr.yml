@@ -334,6 +334,7 @@ leaderboard.error_credentials: "Code ou clé invalide."
 leaderboard.error_taken: "Cet indicatif est déjà pris."
 leaderboard.error_rate_limit: "Trop de requêtes. Réessayez plus tard."
 leaderboard.error_server: "Erreur serveur. Veuillez réessayer plus tard."
+leaderboard.refresh: "Actualiser le classement"
 profile.next_rank: "↑ Vers #%{rank} (%{name}) — +%{hits}"
 profile.rank_leader: "★ En tête du classement !"
 

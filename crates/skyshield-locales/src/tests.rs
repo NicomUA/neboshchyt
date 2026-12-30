@@ -57,6 +57,18 @@ fn tutorial_settings_button_resolves_to_localized_text() {
 }
 
 #[test]
+fn leaderboard_refresh_resolves_for_all_locales() {
+  for lang in Lang::ALL {
+    let code = lang.code();
+    let val = rust_i18n::t!("leaderboard.refresh", locale = code);
+    assert!(
+      !val.is_empty() && val != "leaderboard.refresh",
+      "leaderboard.refresh missing or unlocalized for {code}: {val}"
+    );
+  }
+}
+
+#[test]
 fn every_locale_has_the_same_keys() {
   let en_keys = keys_from(include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),

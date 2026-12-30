@@ -1,5 +1,6 @@
 use super::settings::{panel_heading, panel_scroll};
 use super::*;
+use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{
   ActionButtonStyle, BackButtonVariant, action_button, back_button,
 };
@@ -69,13 +70,11 @@ impl MobileSkyShield {
     .cursor_pointer()
     .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
 
-    let refresh = div()
-      .id("mobile-leaderboard-refresh")
+    let refresh = Button::new("mobile-leaderboard-refresh")
+      .outline()
       .size(px(44.0))
       .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
+      .p(px(0.0))
       .rounded(px(12.0))
       .bg(rgb(palette.surface))
       .border_1()
@@ -83,6 +82,7 @@ impl MobileSkyShield {
       .text_lg()
       .text_color(rgb(palette.accent))
       .cursor_pointer()
+      .accessibility_label(t!("leaderboard.refresh").to_string())
       .child(
         gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
           gpui::ImageFormat::Svg,

@@ -334,6 +334,7 @@ leaderboard.error_credentials: "Código o clave inválidos."
 leaderboard.error_taken: "Este indicativo ya está en uso."
 leaderboard.error_rate_limit: "Demasiadas solicitudes. Intenta de nuevo en breve."
 leaderboard.error_server: "Error del servidor. Intenta más tarde."
+leaderboard.refresh: "Actualizar clasificación"
 profile.next_rank: "↑ Hasta #%{rank} (%{name}) — +%{hits}"
 profile.rank_leader: "★ ¡Lideras la clasificación!"
 
