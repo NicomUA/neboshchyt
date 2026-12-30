@@ -1,8 +1,7 @@
 use super::settings::{panel_heading, panel_scroll};
 use super::*;
-use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{
-  ActionButtonStyle, BackButtonVariant, action_button, back_button,
+  ActionButtonStyle, BackButtonVariant, action_button, back_button, refresh_button,
 };
 use skyshield_components::leaderboard_client;
 use skyshield_components::screens::leaderboard::{LeaderboardActions, content, period_tab};
@@ -70,27 +69,15 @@ impl SkyShieldApp {
     .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
 
-    let refresh_label = t!("leaderboard.refresh").to_string();
-    let refresh = Button::new("leaderboard-refresh")
-      .outline()
-      .size(px(44.0))
-      .flex_none()
-      .p(px(0.0))
-      .rounded(px(12.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_strong(palette.accent)))
-      .text_lg()
-      .text_color(rgb(palette.accent))
-      .font(mission_assets::icon_font())
-      .cursor_pointer()
-      .accessibility_label(refresh_label.clone())
-      .tooltip(refresh_label)
-      .child("↻")
-      .on_click(cx.listener(|this, _, _, cx| {
-        this.refresh_leaderboard(this.leaderboard.period, cx);
-      }))
-      .into_any_element();
+    let refresh = refresh_button(
+      "leaderboard-refresh",
+      t!("leaderboard.refresh").to_string(),
+      palette,
+    )
+    .on_click(cx.listener(|this, _, _, cx| {
+      this.refresh_leaderboard(this.leaderboard.period, cx);
+    }))
+    .into_any_element();
 
     let select_all = period_tab(
       "leaderboard-period-all",

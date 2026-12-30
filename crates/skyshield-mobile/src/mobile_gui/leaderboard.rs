@@ -1,8 +1,7 @@
 use super::settings::{panel_heading, panel_scroll};
 use super::*;
-use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{
-  ActionButtonStyle, BackButtonVariant, action_button, back_button,
+  ActionButtonStyle, BackButtonVariant, action_button, back_button, refresh_button,
 };
 use skyshield_components::leaderboard_client;
 use skyshield_components::screens::leaderboard::{LeaderboardActions, content, period_tab};
@@ -70,30 +69,15 @@ impl MobileSkyShield {
     .cursor_pointer()
     .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
 
-    let refresh = Button::new("mobile-leaderboard-refresh")
-      .outline()
-      .size(px(44.0))
-      .flex_none()
-      .p(px(0.0))
-      .rounded(px(12.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_strong(palette.accent)))
-      .text_lg()
-      .text_color(rgb(palette.accent))
-      .cursor_pointer()
-      .accessibility_label(t!("leaderboard.refresh").to_string())
-      .child(
-        gpui::svg()
-          .data(br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>"#.as_slice())
-          .size(px(20.0))
-          .flex_none()
-          .text_color(rgb(palette.accent)),
-      )
-      .on_click(cx.listener(|this, _, _, cx| {
-        this.refresh_leaderboard(this.leaderboard.period, cx);
-      }))
-      .into_any_element();
+    let refresh = refresh_button(
+      "mobile-leaderboard-refresh",
+      t!("leaderboard.refresh").to_string(),
+      palette,
+    )
+    .on_click(cx.listener(|this, _, _, cx| {
+      this.refresh_leaderboard(this.leaderboard.period, cx);
+    }))
+    .into_any_element();
 
     let select_all = period_tab(
       "mobile-leaderboard-period-all",

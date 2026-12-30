@@ -1,6 +1,7 @@
 use crate::controls::bottom_nav::{NavTab, bottom_nav};
 use crate::controls::button::{
-  ActionButtonStyle, BackButtonVariant, action_button, back_button, profile_button, tutorial_button,
+  ActionButtonStyle, BackButtonVariant, action_button, back_button, profile_button, refresh_button,
+  reset_button, tutorial_button,
 };
 use crate::controls::choice_card::radio_card;
 use crate::controls::confirmation::confirmation_modal_with_body;
@@ -343,7 +344,7 @@ pub fn render_dev_screen<V: 'static>(
             )),
         )
         .child(subgroup(
-          "controls::button::{back_button, tutorial_button, profile_button}",
+          "controls::button::{back_button, tutorial_button, refresh_button, reset_button, profile_button}",
           palette,
         ))
         .child(
@@ -364,6 +365,8 @@ pub fn render_dev_screen<V: 'static>(
               "Tutorial".into(),
               palette,
             ))
+            .child(refresh_button("dev-refresh-btn", "Refresh".into(), palette))
+            .child(reset_button("dev-reset-btn", "Reset".into(), palette))
             .child(profile_button(
               "dev-profile-empty",
               "Profile".into(),
