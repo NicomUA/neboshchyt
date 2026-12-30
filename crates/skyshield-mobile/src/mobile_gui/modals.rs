@@ -46,30 +46,19 @@ impl MobileSkyShield {
       )
     };
     let is_daily = mission.is_daily();
-    let share_label = if self.report_copied() {
-      t!("share.copied").to_string()
-    } else {
-      t!("share.button").to_string()
-    };
+    let copied = self.report_copied();
     let report = mission.share_report(mission.elapsed(Instant::now()));
+    let share =
+      skyshield_components::screens::result::share_button("m-share-report-btn", palette, copied)
+        .on_click(cx.listener(move |this, _, _, cx| {
+          this.copy_share_text(report.clone(), cx);
+        }))
+        .into_any_element();
     let actions = div()
       .w_full()
       .flex()
       .flex_col()
       .gap(px(8.0))
-      .child(
-        action_button(
-          "m-share-report-btn",
-          share_label,
-          ActionButtonStyle::modal(palette).full_width(true),
-        )
-        .border_color(rgb(palette.accent))
-        .text_color(rgb(palette.foreground))
-        .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
-        .on_click(cx.listener(move |this, _, _, cx| {
-          this.copy_share_text(report.clone(), cx);
-        })),
-      )
       .when(!is_daily, |el| {
         el.child(
           button(retry_id, t!("common.play_again").to_string())
@@ -96,7 +85,7 @@ impl MobileSkyShield {
       )
       .into_any_element();
     skyshield_components::screens::result::result_modal(
-      palette, mission, won, overlay, 12.0, None, actions,
+      palette, mission, won, overlay, 12.0, None, share, actions,
     )
   }
 

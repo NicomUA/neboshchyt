@@ -28,6 +28,41 @@ pub fn result_rating(
     )
 }
 
+pub fn share_button(
+  id: &'static str,
+  palette: crate::gui_theme::GuiPalette,
+  copied: bool,
+) -> gpui::Stateful<gpui::Div> {
+  use crate::gui_theme::{accent_soft, border_strong};
+  use gpui::{rgb, rgba};
+  let border = rgba(border_strong(palette.accent));
+  div()
+    .id(id)
+    .size(px(44.0))
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(px(8.0))
+    .border_1()
+    .border_color(if copied {
+      rgb(palette.accent).into()
+    } else {
+      border
+    })
+    .text_color(rgb(if copied {
+      palette.accent
+    } else {
+      palette.foreground
+    }))
+    .cursor_pointer()
+    .hover(|s| {
+      s.border_color(rgb(palette.accent))
+        .bg(rgba(accent_soft(palette.accent)))
+    })
+    .child(if copied { "✓" } else { "↗" })
+}
+
 pub fn result_modal(
   palette: crate::gui_theme::GuiPalette,
   mission: &skyshield_core::game::mission::MissionState,
@@ -35,6 +70,7 @@ pub fn result_modal(
   overlay: &'static str,
   bottom_padding: f32,
   clock: Option<gpui::AnyElement>,
+  share: gpui::AnyElement,
   actions: gpui::AnyElement,
 ) -> gpui::AnyElement {
   use crate::gui_theme::{MissionIcon, border_strong, mission_icon, with_alpha};
@@ -179,27 +215,36 @@ pub fn result_modal(
                 .bg(rgba(with_alpha(palette.accent, 0x16)))
                 .border_1()
                 .border_color(border)
-                .px(px(12.0))
-                .py(px(8.0))
+                .pl(px(12.0))
+                .pr(px(6.0))
+                .py(px(6.0))
                 .flex()
-                .flex_col()
                 .items_center()
-                .gap(px(2.0))
+                .justify_between()
+                .gap(px(8.0))
                 .child(
                   div()
-                    .text_xs()
-                    .text_color(rgb(palette.muted))
-                    .child(t!("code.label").to_string()),
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(2.0))
+                    .child(
+                      div()
+                        .text_xs()
+                        .text_color(rgb(palette.muted))
+                        .child(t!("code.label").to_string()),
+                    )
+                    .child(
+                      div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette.foreground))
+                        .child(mission.code()),
+                    ),
                 )
-                .child(
-                  div()
-                    .w_full()
-                    .text_center()
-                    .text_xs()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(palette.foreground))
-                    .child(mission.code()),
-                ),
+                .child(share),
             )
             .child(actions),
         ),
