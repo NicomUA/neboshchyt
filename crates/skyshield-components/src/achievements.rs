@@ -142,6 +142,15 @@ pub fn locked_toast(id: AchievementId, palette: GuiPalette) -> gpui::Div {
     )
 }
 
+pub fn prewarm() {
+  for mono in [false, true] {
+    for id in AchievementId::ALL {
+      let _ = icon(Some(id), mono);
+    }
+    let _ = icon(None, mono);
+  }
+}
+
 fn icon(id: Option<AchievementId>, mono: bool) -> Option<gpui::Img> {
   static ICONS: [[OnceLock<Option<Arc<RenderImage>>>; 12]; 2] =
     [const { [const { OnceLock::new() }; 12] }; 2];

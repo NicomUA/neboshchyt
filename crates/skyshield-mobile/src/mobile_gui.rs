@@ -149,7 +149,14 @@ impl MobileSkyShield {
     cx.spawn_in(window, async move |entity, cx| {
       let mut app = cx
         .background_executor()
-        .spawn(async { AppState::load() })
+        .spawn(async {
+          let app = AppState::load();
+          skyshield_components::gui_theme::prewarm_icons();
+          skyshield_components::achievements::prewarm();
+          skyshield_components::controls::select::prewarm_language_icons();
+          mission_assets::prewarm();
+          app
+        })
         .await;
       let _ = entity.update_in(cx, |this, window, cx| {
         if let Some(mode) = appearance_override(app.settings.appearance) {
@@ -769,7 +776,7 @@ impl Render for MobileSkyShield {
     } else {
       self.menu_frame = None;
     }
-    if menu_on_screen && !reduced_motion {
+    if menu_on_screen && !reduced_motion && self.app.transition.is_none() {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
@@ -890,6 +897,9 @@ impl Render for MobileSkyShield {
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
       cx.on_next_frame(window, |this, _, cx| {
+        if let Some(t) = this.app.transition.as_mut() {
+          t.mark_rendered(Instant::now());
+        }
         let done = this
           .app
           .transition

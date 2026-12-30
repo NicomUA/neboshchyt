@@ -152,6 +152,7 @@ pub enum ScreenFade {
 pub struct Transition {
   pub started: Instant,
   pub target: Screen,
+  pub first_frame_rendered: bool,
 }
 
 pub const TRANSITION_DURATION: Duration = Duration::from_millis(190);
@@ -160,6 +161,21 @@ pub const MORPH_DURATION: Duration = Duration::from_millis(600);
 const PANEL_DURATION: Duration = Duration::from_millis(170);
 
 impl Transition {
+  pub fn mark_rendered(&mut self, now: Instant) {
+    if !self.first_frame_rendered {
+      self.started = now;
+      self.first_frame_rendered = true;
+    }
+  }
+
+  pub fn elapsed(&self) -> Duration {
+    if self.first_frame_rendered {
+      self.started.elapsed()
+    } else {
+      Duration::ZERO
+    }
+  }
+
   pub fn is_morph(&self, source: &Screen) -> bool {
     matches!(
       (source, &self.target),
@@ -177,15 +193,15 @@ impl Transition {
     } else {
       TRANSITION_DURATION
     };
-    self.started.elapsed() >= duration
+    self.elapsed() >= duration
   }
 
   pub fn splash_flight(&self) -> f32 {
-    Self::splash_fade_at(self.started.elapsed())
+    Self::splash_fade_at(self.elapsed())
   }
 
   pub fn splash_reveal(&self, index: usize) -> (f32, f32) {
-    Self::splash_reveal_at(self.started.elapsed(), index)
+    Self::splash_reveal_at(self.elapsed(), index)
   }
 
   fn splash_reveal_at(elapsed: Duration, index: usize) -> (f32, f32) {
@@ -200,7 +216,7 @@ impl Transition {
   }
 
   pub fn panel_motion(&self, source: &Screen) -> Option<(f32, f32)> {
-    let elapsed = self.started.elapsed();
+    let elapsed = self.elapsed();
     self.panel_frame(source, elapsed)
   }
 
@@ -644,6 +660,7 @@ impl AppState {
     self.transition = Some(Transition {
       started: now,
       target,
+      first_frame_rendered: false,
     });
     if !animate {
       self.finish_transition();
