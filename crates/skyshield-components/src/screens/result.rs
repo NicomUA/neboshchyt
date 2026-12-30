@@ -28,6 +28,53 @@ pub fn result_rating(
     )
 }
 
+pub fn mission_code_card(
+  palette: crate::gui_theme::GuiPalette,
+  code: String,
+  share: gpui::AnyElement,
+) -> gpui::Div {
+  use crate::gui_theme::{border_strong, with_alpha};
+  use gpui::{FontWeight, rgb, rgba};
+  use rust_i18n::t;
+  let border = rgba(border_strong(palette.accent));
+  div()
+    .w_full()
+    .rounded(px(10.0))
+    .bg(rgba(with_alpha(palette.accent, 0x16)))
+    .border_1()
+    .border_color(border)
+    .pl(px(12.0))
+    .pr(px(6.0))
+    .py(px(6.0))
+    .flex()
+    .items_center()
+    .justify_between()
+    .gap(px(8.0))
+    .child(
+      div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(2.0))
+        .child(
+          div()
+            .text_xs()
+            .text_color(rgb(palette.muted))
+            .child(t!("code.label").to_string()),
+        )
+        .child(
+          div()
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette.foreground))
+            .child(code),
+        ),
+    )
+    .child(share)
+}
+
 pub fn share_button(
   id: &'static str,
   palette: crate::gui_theme::GuiPalette,
@@ -216,44 +263,7 @@ pub fn result_modal(
                 .child(attempts)
                 .children(clock),
             )
-            .child(
-              div()
-                .w_full()
-                .rounded(px(10.0))
-                .bg(rgba(with_alpha(palette.accent, 0x16)))
-                .border_1()
-                .border_color(border)
-                .pl(px(12.0))
-                .pr(px(6.0))
-                .py(px(6.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(8.0))
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(2.0))
-                    .child(
-                      div()
-                        .text_xs()
-                        .text_color(rgb(palette.muted))
-                        .child(t!("code.label").to_string()),
-                    )
-                    .child(
-                      div()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(palette.foreground))
-                        .child(mission.code()),
-                    ),
-                )
-                .child(share),
-            )
+            .child(mission_code_card(palette, mission.code(), share))
             .child(actions),
         ),
     )

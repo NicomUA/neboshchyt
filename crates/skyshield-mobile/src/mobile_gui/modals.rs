@@ -96,20 +96,16 @@ impl MobileSkyShield {
   ) -> gpui::AnyElement {
     let record = self.app.daily_record_today().cloned();
     let streak = self.app.daily_streak_today();
-    let share_label = if self.report_copied() {
-      t!("share.copied").to_string()
-    } else {
-      t!("share.button").to_string()
-    };
     let report = record.as_ref().and_then(|r| r.report.clone());
+    let code = record.as_ref().and_then(|r| r.mission_code.clone());
+    let copied = self.report_copied();
     let summary = record.as_ref().map_or_else(
       || t!("daily.attempt_used").to_string(),
       |r| {
         format!(
-          "{} · {} · {}",
+          "{} · {}",
           t!("mission.targets_hit", hits = r.hits, total = r.targets),
           t!("daily.streak", count = streak),
-          r.mission_code.as_deref().unwrap_or(""),
         )
       },
     );
@@ -129,21 +125,23 @@ impl MobileSkyShield {
             .text_center()
             .child(summary),
         )
-        .when_some(report, |el, report| {
-          el.child(
-            action_button(
+        .when_some(code, |el, code| {
+          let share = if let Some(report) = report.clone() {
+            skyshield_components::screens::result::share_button(
               "m-daily-share-btn",
-              share_label,
-              ActionButtonStyle::modal(palette)
-                .full_width(true)
-                .bg(palette.accent)
-                .border(false)
-                .text_color(on_fill_color(palette.accent)),
+              palette,
+              copied,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
               this.copy_share_text(report.clone(), cx);
-            })),
-          )
+            }))
+            .into_any_element()
+          } else {
+            div().into_any_element()
+          };
+          el.child(skyshield_components::screens::result::mission_code_card(
+            palette, code, share,
+          ))
         })
         .child(
           action_button(

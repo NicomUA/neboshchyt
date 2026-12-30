@@ -17,6 +17,7 @@ menu.wordmark_bottom: "EL NÚMERO"
 menu.custom: "MODO PERSONALIZADO"
 menu.custom_short: "PERSONAL"
 menu.custom_desc: "Rango, blancos y reloj"
+menu.custom_desc_short: "A tu gusto"
 
 menu.stats_compact: "ESTADÍSTICAS (%{count})"
 
@@ -338,6 +339,7 @@ profile.rank_leader: "★ ¡Lideras la clasificación!"
 
 daily.title: "GUARDIA DIARIA"
 daily.completed: "COMPLETADA HOY"
+daily.completed_short: "Listo · %{count}"
 daily.streak: "RACHA: %{count}"
 daily.attempt_used: "El intento diario de hoy ya se usó."
 share.button: "COMPARTIR INFORME"

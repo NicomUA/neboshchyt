@@ -195,11 +195,15 @@ impl MobileSkyShield {
       palette.accent
     };
     let daily_meta = if daily_done {
-      format!(
-        "{} · {}",
-        t!("daily.completed"),
-        t!("daily.streak", count = daily_streak)
-      )
+      if wide {
+        format!(
+          "{} · {}",
+          t!("daily.completed"),
+          t!("daily.streak", count = daily_streak)
+        )
+      } else {
+        t!("daily.completed_short", count = daily_streak).to_string()
+      }
     } else if daily_streak > 0 {
       format!(
         "{} · {}",
@@ -322,7 +326,14 @@ impl MobileSkyShield {
               .line_height(px(12.0))
               .text_color(rgb(palette.muted))
               .truncate()
-              .child(t!("menu.custom_desc").to_string()),
+              .child(
+                if wide {
+                  t!("menu.custom_desc")
+                } else {
+                  t!("menu.custom_desc_short")
+                }
+                .to_string(),
+              ),
           ),
       )
       .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
