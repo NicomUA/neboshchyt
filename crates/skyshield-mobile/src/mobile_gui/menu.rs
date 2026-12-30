@@ -211,6 +211,7 @@ impl MobileSkyShield {
     };
     let daily_card = div()
       .opacity(footer_opacity)
+      .debug_selector(|| "home-daily".into())
       .id("mobile-daily")
       .min_w_0()
       .min_h(px(40.0))

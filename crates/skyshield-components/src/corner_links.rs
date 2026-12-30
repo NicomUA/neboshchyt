@@ -1,9 +1,9 @@
-use crate::gui_theme::{GuiPalette, border_subtle};
+use crate::gui_theme::GuiPalette;
 use crate::mission_assets::WIDE_CONTENT_WIDTH;
 use crate::version_badge::version_badge;
 use gpui::{
   InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb,
-  rgba, svg,
+  svg,
 };
 use rust_i18n::t;
 use skyshield_core::app::{
@@ -44,16 +44,12 @@ pub fn links_strip(
         .child(home_links(palette, on_feedback)),
     )
   } else {
-    strip
-      .bg(rgb(palette.background))
-      .border_t_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .child(
-        div()
-          .w_full()
-          .max_w(px(max_width))
-          .child(home_links(palette, on_feedback)),
-      )
+    strip.bg(rgb(palette.background)).child(
+      div()
+        .w_full()
+        .max_w(px(max_width))
+        .child(home_links(palette, on_feedback)),
+    )
   }
 }
 

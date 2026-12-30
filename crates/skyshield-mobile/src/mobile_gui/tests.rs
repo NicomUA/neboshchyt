@@ -1418,24 +1418,28 @@ fn home_uses_a_grid_only_in_wide_viewports(cx: &mut gpui::TestAppContext) {
       let _ = window.draw(cx);
     });
     let brand = visual.debug_bounds("home-brand").unwrap();
+    let daily = visual.debug_bounds("home-daily").unwrap();
     let first = visual.debug_bounds("home-card-0").unwrap();
     let second = visual.debug_bounds("home-card-1").unwrap();
     let third = visual.debug_bounds("home-card-2").unwrap();
     let custom = visual.debug_bounds("home-card-4").unwrap();
     let footer = visual.debug_bounds("home-links-footer").unwrap();
-    assert!(brand.bottom() <= first.top());
+    assert!(brand.bottom() <= daily.top());
+    assert_eq!(daily.top(), custom.top());
+    assert!(daily.right() <= custom.left());
+    assert!(custom.bottom() <= first.top());
     if wide {
       assert_eq!(first.top(), second.top());
       assert!(first.right() <= second.left());
       assert!(first.bottom() <= third.top());
-      assert!(third.bottom() <= custom.top());
-      assert_eq!(custom.left(), first.left());
+      assert_eq!(daily.left(), first.left());
       assert_eq!(custom.right(), second.right());
       assert!((f32::from(brand.left() + brand.size.width / 2.0) - width / 2.0).abs() < 1.0);
     } else {
+      assert_eq!(daily.left(), first.left());
+      assert_eq!(custom.right(), first.right());
       assert!(first.bottom() <= second.top());
       assert!(second.bottom() <= third.top());
-      assert!(third.bottom() <= custom.top());
     }
     let nav = visual.debug_bounds("bottom-nav").unwrap();
     assert!(footer.bottom() <= nav.top());
