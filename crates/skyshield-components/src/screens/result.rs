@@ -34,8 +34,15 @@ pub fn share_button(
   copied: bool,
 ) -> gpui::Stateful<gpui::Div> {
   use crate::gui_theme::{accent_soft, border_strong};
-  use gpui::{rgb, rgba};
+  use gpui::{rgb, rgba, svg};
+  const SHARE_SVG: &[u8] = include_bytes!("../../assets/neboshchyt/icons/share.svg");
+  const CHECK_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>"#;
   let border = rgba(border_strong(palette.accent));
+  let icon_color = if copied {
+    palette.accent
+  } else {
+    palette.foreground
+  };
   div()
     .id(id)
     .size(px(44.0))
@@ -50,17 +57,18 @@ pub fn share_button(
     } else {
       border
     })
-    .text_color(rgb(if copied {
-      palette.accent
-    } else {
-      palette.foreground
-    }))
     .cursor_pointer()
     .hover(|s| {
       s.border_color(rgb(palette.accent))
         .bg(rgba(accent_soft(palette.accent)))
     })
-    .child(if copied { "✓" } else { "↗" })
+    .child(
+      svg()
+        .data(if copied { CHECK_SVG } else { SHARE_SVG })
+        .size(px(18.0))
+        .flex_shrink_0()
+        .text_color(rgb(icon_color)),
+    )
 }
 
 pub fn result_modal(
