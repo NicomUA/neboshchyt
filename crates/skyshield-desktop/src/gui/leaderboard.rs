@@ -29,17 +29,19 @@ impl SkyShieldApp {
         this.leaderboard.loading = false;
         match result {
           Ok(data) => {
-            if let (Some(profile), Some(me)) = (&mut this.app.profile, &data.me) {
-              match period {
-                LeaderboardPeriod::All => {
-                  profile.rank_all = Some(me.rank);
-                  profile.hits_total = Some(me.hits);
-                }
-                LeaderboardPeriod::Week => {
-                  profile.rank_week = Some(me.rank);
-                }
-              }
+            let improved = if let (Some(profile), Some(me)) = (&mut this.app.profile, &data.me) {
+              let improved = profile.update_rank(period, me.rank, me.hits);
               this.app.save_profile();
+              improved
+            } else {
+              None
+            };
+            if let Some(new_rank) = improved {
+              this.show_toast(
+                t!("leaderboard.rank_up", rank = new_rank).to_string(),
+                skyshield_components::toast::ToastTone::Success,
+                cx,
+              );
             }
             this.leaderboard.error = None;
             this.leaderboard.data = Some(data);

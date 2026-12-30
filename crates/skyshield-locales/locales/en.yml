@@ -322,6 +322,7 @@ profile.restore_warning: "This will overwrite your local statistics and achievem
 profile.restore_confirm: "Restore"
 profile.restored: "Progress restored from server."
 leaderboard.title: "Leaderboard"
+leaderboard.rank_up: "Congrats! You moved up to #%{rank} in the leaderboard"
 leaderboard.period_all: "All time"
 leaderboard.period_week: "This week"
 leaderboard.loading: "Loading leaderboard..."

@@ -81,6 +81,25 @@ impl PlayerProfile {
     self.rank_week = Some(response.rank_week);
     self.hits_total = Some(response.hits_total);
   }
+
+  /// Updates the stored rank (and total hits for `All`) and returns the new
+  /// rank when the player moved up.
+  pub fn update_rank(&mut self, period: LeaderboardPeriod, rank: i64, hits: i64) -> Option<i64> {
+    let prev = match period {
+      LeaderboardPeriod::All => {
+        let prev = self.rank_all;
+        self.rank_all = Some(rank);
+        self.hits_total = Some(hits);
+        prev
+      }
+      LeaderboardPeriod::Week => {
+        let prev = self.rank_week;
+        self.rank_week = Some(rank);
+        prev
+      }
+    };
+    rank_improved(prev, rank)
+  }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -162,6 +181,14 @@ pub fn level_api_key(level: Level) -> &'static str {
   }
 }
 
+/// Returns the new rank when the player moves up (lower numeric rank).
+pub fn rank_improved(previous: Option<i64>, current: i64) -> Option<i64> {
+  match previous {
+    Some(prev) if current < prev => Some(current),
+    _ => None,
+  }
+}
+
 pub fn generate_callsign() -> String {
   let mut rng = rand::rng();
   let prefix = CALLSIGN_PREFIXES[rng.random_range(0..CALLSIGN_PREFIXES.len())];
@@ -237,9 +264,8 @@ mod tests {
     assert!(matches!(key.as_bytes()[19], b'8' | b'9' | b'a' | b'b'));
   }
 
-  #[test]
-  fn submitted_history_deduplicates_and_caps() {
-    let mut profile = PlayerProfile {
+  fn test_profile() -> PlayerProfile {
+    PlayerProfile {
       player_code: "P-123456".into(),
       callsign: "FALCON-10".into(),
       recovery_key: "AAAA-BBBB-CCCC-DDDD".into(),
@@ -247,7 +273,12 @@ mod tests {
       rank_week: None,
       hits_total: None,
       submitted_missions: Vec::new(),
-    };
+    }
+  }
+
+  #[test]
+  fn submitted_history_deduplicates_and_caps() {
+    let mut profile = test_profile();
     profile.mark_submitted("m-1");
     profile.mark_submitted("m-1");
     assert_eq!(profile.submitted_missions.len(), 1);
@@ -257,5 +288,62 @@ mod tests {
     }
     assert_eq!(profile.submitted_missions.len(), MAX_SUBMITTED_HISTORY);
     assert!(!profile.has_submitted("m-1"));
+  }
+
+  #[test]
+  fn rank_improved_returns_new_rank_when_position_improves() {
+    assert_eq!(rank_improved(Some(5), 3), Some(3));
+  }
+
+  #[test]
+  fn rank_improved_returns_none_when_position_unchanged() {
+    assert_eq!(rank_improved(Some(3), 3), None);
+  }
+
+  #[test]
+  fn rank_improved_returns_none_when_position_worsens() {
+    assert_eq!(rank_improved(Some(3), 5), None);
+  }
+
+  #[test]
+  fn rank_improved_returns_none_without_previous_rank() {
+    assert_eq!(rank_improved(None, 3), None);
+  }
+
+  #[test]
+  fn update_rank_reports_improvement_for_all_and_updates_hits() {
+    let mut profile = test_profile();
+    profile.rank_all = Some(10);
+    assert_eq!(profile.update_rank(LeaderboardPeriod::All, 4, 42), Some(4));
+    assert_eq!(profile.rank_all, Some(4));
+    assert_eq!(profile.hits_total, Some(42));
+  }
+
+  #[test]
+  fn update_rank_reports_improvement_for_week_without_overwriting_hits_total() {
+    let mut profile = test_profile();
+    profile.rank_week = Some(8);
+    profile.hits_total = Some(100);
+    assert_eq!(profile.update_rank(LeaderboardPeriod::Week, 2, 15), Some(2));
+    assert_eq!(profile.rank_week, Some(2));
+    assert_eq!(profile.hits_total, Some(100));
+  }
+
+  #[test]
+  fn update_rank_returns_none_when_unchanged_or_worsened() {
+    let mut profile = test_profile();
+    profile.rank_all = Some(5);
+    assert_eq!(profile.update_rank(LeaderboardPeriod::All, 5, 20), None);
+    assert_eq!(profile.rank_all, Some(5));
+    assert_eq!(profile.update_rank(LeaderboardPeriod::All, 7, 20), None);
+    assert_eq!(profile.rank_all, Some(7));
+  }
+
+  #[test]
+  fn update_rank_sets_initial_rank_without_reporting_improvement() {
+    let mut profile = test_profile();
+    assert_eq!(profile.update_rank(LeaderboardPeriod::All, 3, 12), None);
+    assert_eq!(profile.rank_all, Some(3));
+    assert_eq!(profile.hits_total, Some(12));
   }
 }
