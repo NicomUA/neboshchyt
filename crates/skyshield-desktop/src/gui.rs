@@ -504,19 +504,101 @@ impl SkyShieldApp {
     cx.notify();
   }
 
+  fn handle_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.hint_menu_open() {
+      self.app.close_hint_menu(Instant::now());
+      window.focus(&self.hint_trigger_focus, cx);
+      cx.notify();
+      return;
+    }
+    if let Some(screen) = &self.feedback {
+      screen.update(cx, |screen, cx| screen.request_close(cx));
+      return;
+    }
+    if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
+      return;
+    }
+    if self.confirm_stats_reset {
+      self.confirm_stats_reset = false;
+      cx.notify();
+      return;
+    }
+    if self.daily_done_modal {
+      self.daily_done_modal = false;
+      cx.notify();
+      return;
+    }
+    if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_restore_form)
+    {
+      if let Some(form) = &mut self.profile_form {
+        form.show_restore_form = false;
+      }
+      cx.notify();
+      return;
+    }
+    if self
+      .profile_form
+      .as_ref()
+      .is_some_and(|form| form.show_rename_form)
+    {
+      if let Some(form) = &mut self.profile_form {
+        form.show_rename_form = false;
+      }
+      cx.notify();
+      return;
+    }
+    if self.confirm_quit {
+      self.confirm_quit = false;
+      cx.notify();
+      return;
+    }
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    if self.app.tutorial_offer_pending() {
+      self.app.dismiss_tutorial_offer();
+      cx.notify();
+      return;
+    }
+    if let Some(step) = self.app.tutorial_step() {
+      if step == TutorialStep::Completed {
+        self.finish_tutorial(window, cx);
+      } else {
+        self.show_menu(window, cx);
+      }
+      return;
+    }
+    match self.app.screen {
+      Screen::Settings => self.close_settings(window, cx),
+      Screen::Playing
+      | Screen::Stats
+      | Screen::Profile
+      | Screen::Leaderboard
+      | Screen::CustomSetup(_) => {
+        self.show_menu(window, cx);
+      }
+      Screen::Splash => {}
+      Screen::Menu { .. } => {
+        self.confirm_quit = true;
+        cx.notify();
+      }
+    }
+  }
+
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
     if self.app.hint_menu_open() {
       if key == "escape" {
-        self.app.close_hint_menu(Instant::now());
-        window.focus(&self.hint_trigger_focus, cx);
-        cx.notify();
+        self.handle_back(window, cx);
       }
       return;
     }
-    if let Some(screen) = &self.feedback {
+    if self.feedback.is_some() {
       if key == "escape" {
-        screen.update(cx, |screen, cx| screen.request_close(cx));
+        self.handle_back(window, cx);
       }
       return;
     }
@@ -526,8 +608,7 @@ impl SkyShieldApp {
 
     if self.confirm_stats_reset {
       if key == "escape" {
-        self.confirm_stats_reset = false;
-        cx.notify();
+        self.handle_back(window, cx);
       }
       return;
     }
@@ -544,10 +625,7 @@ impl SkyShieldApp {
       .is_some_and(|form| form.show_restore_form)
     {
       if key == "escape" {
-        if let Some(form) = &mut self.profile_form {
-          form.show_restore_form = false;
-        }
-        cx.notify();
+        self.handle_back(window, cx);
       }
       return;
     }
@@ -557,20 +635,14 @@ impl SkyShieldApp {
       .is_some_and(|form| form.show_rename_form)
     {
       if key == "escape" {
-        if let Some(form) = &mut self.profile_form {
-          form.show_rename_form = false;
-        }
-        cx.notify();
+        self.handle_back(window, cx);
       }
       return;
     }
 
     if self.confirm_quit {
       match key {
-        "escape" => {
-          self.confirm_quit = false;
-          cx.notify();
-        }
+        "escape" => self.handle_back(window, cx),
         "enter" => cx.quit(),
         _ => {}
       }
@@ -583,8 +655,7 @@ impl SkyShieldApp {
 
     if self.app.tutorial_offer_pending() {
       if key == "escape" {
-        self.app.dismiss_tutorial_offer();
-        cx.notify();
+        self.handle_back(window, cx);
       }
       return;
     }
@@ -609,7 +680,7 @@ impl SkyShieldApp {
         return;
       }
       if key == "escape" {
-        self.show_menu(window, cx);
+        self.handle_back(window, cx);
         return;
       }
       if step.is_practical() {
@@ -626,21 +697,7 @@ impl SkyShieldApp {
     }
 
     if key == "escape" {
-      match self.app.screen {
-        Screen::Settings => self.close_settings(window, cx),
-        Screen::Playing
-        | Screen::Stats
-        | Screen::Profile
-        | Screen::Leaderboard
-        | Screen::CustomSetup(_) => {
-          self.show_menu(window, cx);
-        }
-        Screen::Splash => {}
-        Screen::Menu { .. } => {
-          self.confirm_quit = true;
-          cx.notify();
-        }
-      }
+      self.handle_back(window, cx);
       return;
     }
 
@@ -955,6 +1012,12 @@ impl Render for SkyShieldApp {
       .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
         this.handle_key(event, window, cx);
       }))
+      .on_mouse_down(
+        MouseButton::Navigate(NavigationDirection::Back),
+        cx.listener(|this, _, window, cx| {
+          this.handle_back(window, cx);
+        }),
+      )
       .flex()
       .flex_col()
       .size_full()
