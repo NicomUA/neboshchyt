@@ -504,7 +504,24 @@ impl SkyShieldApp {
     cx.notify();
   }
 
+  fn on_version_tap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.dev_screen.register_tap() {
+      self.dev_screen.ensure_input(window, cx);
+      cx.notify();
+    }
+  }
+
   fn handle_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.dev_screen.popup_open {
+      self.dev_screen.popup_open = false;
+      cx.notify();
+      return;
+    }
+    if self.dev_screen.open {
+      self.dev_screen.close();
+      cx.notify();
+      return;
+    }
     if self.app.hint_menu_open() {
       self.app.close_hint_menu(Instant::now());
       window.focus(&self.hint_trigger_focus, cx);
@@ -1055,12 +1072,7 @@ impl Render for SkyShieldApp {
           wide,
           palette,
           cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-          cx.listener(|this, _, window, cx| {
-            if this.dev_screen.register_tap() {
-              this.dev_screen.ensure_input(window, cx);
-              cx.notify();
-            }
-          }),
+          cx.listener(|this, _, window, cx| this.on_version_tap(window, cx)),
         ))
         .child(skyshield_components::controls::bottom_nav::bottom_nav(
           active_tab,
@@ -1107,12 +1119,7 @@ impl Render for SkyShieldApp {
         skyshield_components::version_badge::version_badge(
           palette,
           cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-          cx.listener(|this, _, window, cx| {
-            if this.dev_screen.register_tap() {
-              this.dev_screen.ensure_input(window, cx);
-              cx.notify();
-            }
-          }),
+          cx.listener(|this, _, window, cx| this.on_version_tap(window, cx)),
         ),
       ));
     }

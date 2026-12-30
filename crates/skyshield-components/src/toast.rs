@@ -45,24 +45,6 @@ pub struct Toast {
 }
 
 impl Toast {
-  pub fn new_message(
-    id: u64,
-    message: impl Into<String>,
-    tone: ToastTone,
-    started: Instant,
-  ) -> Self {
-    Self {
-      id,
-      kind: ToastKind::Message {
-        message: message.into(),
-        tone,
-      },
-      started,
-      duration: DEFAULT_TOAST_DURATION,
-      dismissed_at: None,
-    }
-  }
-
   fn animation_progress(&self, now: Instant, reduced_motion: bool) -> f32 {
     if reduced_motion {
       return if self.dismissed_at.is_some() {
@@ -149,7 +131,6 @@ impl ToastQueue {
   }
 
   pub fn push(&mut self, kind: ToastKind, duration: Duration, now: Instant) -> u64 {
-    self.tick(now, false);
     let id = self.next_id;
     self.next_id += 1;
     if self.active.len() < MAX_VISIBLE_TOASTS {
@@ -207,10 +188,6 @@ impl ToastQueue {
 
   pub fn visible(&self) -> &[Toast] {
     &self.active
-  }
-
-  pub fn is_empty(&self) -> bool {
-    self.active.is_empty() && self.pending.is_empty()
   }
 
   pub fn needs_frame(&self, now: Instant, reduced_motion: bool) -> bool {
@@ -447,5 +424,51 @@ mod tests {
     assert_eq!(queue.visible().len(), 1);
     assert!(queue.visible().iter().all(|toast| toast.id != a));
     assert_eq!(queue.visible()[0].id, c);
+  }
+
+  #[test]
+  fn next_wakeup_dedupes_preempts_reschedules_and_respects_reduced_motion() {
+    let start = Instant::now();
+    let mut queue = ToastQueue::new();
+    let long = queue.push(
+      ToastKind::Message {
+        message: "long".into(),
+        tone: ToastTone::Accent,
+      },
+      Duration::from_secs(5),
+      start,
+    );
+    assert_eq!(
+      queue.next_wakeup(start, false),
+      Some(Duration::from_secs(5))
+    );
+    assert_eq!(
+      queue.next_wakeup(start + Duration::from_secs(1), false),
+      None
+    );
+
+    queue.push(
+      ToastKind::Message {
+        message: "short".into(),
+        tone: ToastTone::Success,
+      },
+      Duration::from_secs(2),
+      start + Duration::from_secs(1),
+    );
+    assert_eq!(
+      queue.next_wakeup(start + Duration::from_secs(1), false),
+      Some(Duration::from_secs(2))
+    );
+
+    assert_eq!(
+      queue.next_wakeup(start + Duration::from_secs(3), false),
+      Some(Duration::ZERO)
+    );
+
+    queue.dismiss(long, start + Duration::from_secs(3), false);
+    assert_eq!(
+      queue.next_wakeup(start + Duration::from_secs(3), true),
+      Some(Duration::ZERO)
+    );
   }
 }

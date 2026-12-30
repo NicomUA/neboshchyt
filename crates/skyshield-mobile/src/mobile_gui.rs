@@ -468,9 +468,22 @@ impl MobileSkyShield {
     cx.notify();
   }
 
+  fn on_version_tap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.dev_screen.register_tap() {
+      self.dev_screen.ensure_input(window, cx);
+      cx.notify();
+    }
+  }
+
   #[cfg(any(target_os = "android", test))]
   fn system_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-    if self.app.hint_menu_open() {
+    if self.dev_screen.popup_open {
+      self.dev_screen.popup_open = false;
+      cx.notify();
+    } else if self.dev_screen.open {
+      self.dev_screen.close();
+      cx.notify();
+    } else if self.app.hint_menu_open() {
       self.close_hint_menu(window, cx);
     } else if gpui_kit::base::GlobalState::is_in_deferred_context(cx) {
       if let Some(focus) = window.focused(cx) {
@@ -999,12 +1012,7 @@ impl Render for MobileSkyShield {
             wide,
             palette,
             cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-            cx.listener(|this, _, window, cx| {
-              if this.dev_screen.register_tap() {
-                this.dev_screen.ensure_input(window, cx);
-                cx.notify();
-              }
-            }),
+            cx.listener(|this, _, window, cx| this.on_version_tap(window, cx)),
           ))
           .child(skyshield_components::controls::bottom_nav::bottom_nav(
             active_tab,
@@ -1056,12 +1064,7 @@ impl Render for MobileSkyShield {
           .child(skyshield_components::version_badge::version_badge(
             palette,
             cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-            cx.listener(|this, _, window, cx| {
-              if this.dev_screen.register_tap() {
-                this.dev_screen.ensure_input(window, cx);
-                cx.notify();
-              }
-            }),
+            cx.listener(|this, _, window, cx| this.on_version_tap(window, cx)),
           )),
       );
     }

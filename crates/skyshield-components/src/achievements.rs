@@ -91,57 +91,6 @@ pub fn grid(achievements: &Achievements, palette: GuiPalette) -> gpui::Div {
   grid
 }
 
-pub fn toast(id: AchievementId, palette: GuiPalette) -> gpui::Div {
-  let name = label(id, "name");
-  div()
-    .flex()
-    .items_center()
-    .gap(px(10.0))
-    .p(px(12.0))
-    .rounded(px(14.0))
-    .border_1()
-    .border_color(rgb(palette.accent))
-    .bg(rgb(palette.surface_elevated))
-    .text_color(rgb(palette.foreground))
-    .children(icon(Some(id), false).map(|image| image.size(px(32.0))))
-    .child(
-      div()
-        .min_w(px(0.0))
-        .text_sm()
-        .child(t!("achievements.toast", name = name).to_string()),
-    )
-}
-
-pub fn locked_toast(id: AchievementId, palette: GuiPalette) -> gpui::Div {
-  let name = label(id, "name");
-  let description = label(id, "description");
-  div()
-    .flex()
-    .items_center()
-    .gap(px(10.0))
-    .p(px(12.0))
-    .rounded(px(14.0))
-    .border_1()
-    .border_color(rgb(palette.muted))
-    .bg(rgb(palette.surface_elevated))
-    .text_color(rgb(palette.foreground))
-    .children(icon(Some(id), true).map(|image| image.size(px(32.0))))
-    .child(
-      div()
-        .min_w(px(0.0))
-        .flex()
-        .flex_col()
-        .gap(px(2.0))
-        .child(div().text_sm().child(name))
-        .child(
-          div()
-            .text_xs()
-            .text_color(rgb(palette.muted))
-            .child(description),
-        ),
-    )
-}
-
 pub fn prewarm() {
   for mono in [false, true] {
     for id in AchievementId::ALL {
