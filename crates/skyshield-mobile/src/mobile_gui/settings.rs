@@ -1,30 +1,22 @@
 use gpui_kit::base::slider::SliderState;
-use gpui_kit::component::{
-  Disableable, IndexPath, Size,
-  button::{Button, ButtonVariants},
-  select::{SelectEvent, SelectState},
-};
+use gpui_kit::component::{Disableable, Size};
 
 use super::*;
 use skyshield_components::controls::{
   button::{BackButtonVariant, back_button, tutorial_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
-  segmented::SegmentedControl,
-  select::{
-    LanguageIconStyle, LanguageOption, SelectOption, SelectStyle, language_options, select,
-  },
+  segmented::{SegmentedControl, segment_button},
+  select::{LanguageIconStyle, SelectStyle, select},
   slider::slider_control_layout,
   switch::switch_row,
 };
-use skyshield_core::game::mission::Movement;
-use skyshield_core::settings::{AmbientTrack, ambient_track_label};
+use skyshield_components::screens::settings as shared_settings;
+use skyshield_core::settings::ambient_track_label;
 
-pub(super) use skyshield_components::screens::settings::custom_config;
-
-pub(super) type LanguagePicker = SelectState<Vec<LanguageOption>>;
-pub(super) type AmbientTrackPicker = SelectState<Vec<SelectOption<AmbientTrack>>>;
-pub(super) type MovementPicker = SelectState<Vec<SelectOption<Movement>>>;
+pub(super) use shared_settings::{
+  AmbientTrackPicker, LanguagePicker, MovementPicker, custom_config,
+};
 
 impl MobileSkyShield {
   pub(super) fn language_picker(
@@ -32,43 +24,24 @@ impl MobileSkyShield {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Entity<LanguagePicker> {
-    let options = language_options(LanguageIconStyle::Raster);
-    let selected = options
-      .iter()
-      .position(|option| option.language() == language)
-      .map(IndexPath::new);
-    let picker = cx.new(|cx| SelectState::new(options, selected, window, cx));
-    cx.subscribe(&picker, |this, _, event, cx| {
-      if let SelectEvent::Confirm(Some(language)) = event {
-        this.set_language(*language, cx);
-      }
-    })
-    .detach();
-    picker
+    shared_settings::language_picker(
+      language,
+      LanguageIconStyle::Raster,
+      window,
+      cx,
+      |this, lang, cx| this.set_language(lang, cx),
+    )
   }
 
   pub(super) fn ambient_track_picker(
-    track: AmbientTrack,
+    track: skyshield_core::settings::AmbientTrack,
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Entity<AmbientTrackPicker> {
-    let options: Vec<_> = AmbientTrack::ALL
-      .into_iter()
-      .map(|track| SelectOption::new(track, ambient_track_label(track)))
-      .collect();
-    let selected = AmbientTrack::ALL
-      .iter()
-      .position(|option| *option == track)
-      .map(IndexPath::new);
-    let picker = cx.new(|cx| SelectState::new(options, selected, window, cx));
-    cx.subscribe(&picker, |this, _, event, cx| {
-      if let SelectEvent::Confirm(Some(track)) = event {
-        this.app.set_ambient_track(*track);
-        cx.notify();
-      }
+    shared_settings::ambient_track_picker(track, window, cx, |this, track, cx| {
+      this.app.set_ambient_track(track);
+      cx.notify();
     })
-    .detach();
-    picker
   }
 
   pub(super) fn movement_picker(
@@ -76,77 +49,21 @@ impl MobileSkyShield {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Entity<MovementPicker> {
-    let choices = [
-      Movement::Still,
-      Movement::Slow,
-      Movement::OnMiss,
-      Movement::Continuous,
-    ];
-    let options: Vec<_> = choices
-      .into_iter()
-      .map(|movement| {
-        let label = CustomField::Movement.value(MissionConfig { movement, ..config });
-        SelectOption::new(movement, label)
-      })
-      .collect();
-    let selected = choices
-      .iter()
-      .position(|movement| *movement == config.movement)
-      .map(IndexPath::new);
-    let picker = cx.new(|cx| SelectState::new(options, selected, window, cx));
-    cx.subscribe(&picker, move |this, _, event, cx| {
-      if let SelectEvent::Confirm(Some(movement)) = event {
-        let movement = *movement;
-        for _ in 0..choices.len() {
-          if !matches!(this.app.screen, Screen::CustomSetup(current) if current.movement != movement) {
-            break;
-          }
-          this.app.step_custom(CustomField::Movement, Step::Up);
-        }
-        cx.notify();
-      }
-    })
-    .detach();
-    picker
+    shared_settings::movement_picker(config, window, cx, |this| &mut this.app)
   }
 
   pub(super) fn volume_sliders(app: &AppState, cx: &mut Context<Self>) -> [Entity<SliderState>; 2] {
-    [
-      (true, app.settings.music_volume),
-      (false, app.settings.effects_volume),
-    ]
-    .map(|(music, volume)| {
-      let state = cx.new(|_| {
-        SliderState::new()
-          .step(10.0)
-          .default_value(f32::from(volume.min(100)))
-      });
-      cx.observe(&state, move |this, state, cx| {
-        let volume = state.read(cx).value().end() as u8;
-        this.app.set_audio_volume(music, volume);
-        cx.notify();
-      })
-      .detach();
-      state
+    shared_settings::volume_sliders(app, cx, |this, music, volume, cx| {
+      this.app.set_audio_volume(music, volume);
+      cx.notify();
     })
   }
 
   pub(super) fn time_slider(seconds: u64, cx: &mut Context<Self>) -> Entity<SliderState> {
-    let state = cx.new(|_| {
-      SliderState::new()
-        .max(600.0)
-        .step(5.0)
-        .default_value(seconds.min(600) as f32)
-    });
-    cx.observe(&state, |this, state, cx| {
-      let seconds = state.read(cx).value().end() as u64;
-      this
-        .app
-        .set_custom_time_limit((seconds > 0).then_some(seconds));
+    shared_settings::time_slider(seconds, cx, |this, limit, cx| {
+      this.app.set_custom_time_limit(limit);
       cx.notify();
     })
-    .detach();
-    state
   }
 
   pub(super) fn render_settings(
@@ -216,18 +133,7 @@ impl MobileSkyShield {
     )
     .buttons(APPEARANCE_OPTIONS.map(|(appearance, key)| {
       let selected = self.app.settings.appearance == appearance;
-      Button::new(key)
-        .ghost()
-        .toggled(selected)
-        .label(t!(key).to_string())
-        .h(px(44.0))
-        .flex_1()
-        .min_w(px(0.0))
-        .px(px(2.0))
-        .rounded(px(10.0))
-        .text_sm()
-        .bg(rgba(0))
-        .text_color(rgb(palette.foreground))
+      segment_button(key, t!(key).to_string(), selected, palette)
         .on_click(
           cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
         )
@@ -260,20 +166,14 @@ impl MobileSkyShield {
             self.app.settings.reduced_motion,
           )
           .buttons(orientation_options.map(|(orientation, key)| {
-            Button::new(key)
-              .ghost()
-              .toggled(self.app.settings.orientation == orientation)
-              .label(t!(key).to_string())
-              .h(px(44.0))
-              .flex_1()
-              .min_w(px(0.0))
-              .px(px(2.0))
-              .rounded(px(10.0))
-              .text_sm()
-              .bg(rgba(0))
-              .text_color(rgb(palette.foreground))
-              .on_click(cx.listener(move |this, _, _, cx| this.set_orientation(orientation, cx)))
-              .into_any_element()
+            segment_button(
+              key,
+              t!(key).to_string(),
+              self.app.settings.orientation == orientation,
+              palette,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.set_orientation(orientation, cx)))
+            .into_any_element()
           })),
         )
         .child(

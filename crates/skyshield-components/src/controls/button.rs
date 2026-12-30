@@ -4,12 +4,11 @@ use gpui::{
   StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use gpui_kit::Img;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BackButtonVariant {
   Icon,
-  Text,
 }
 
 pub fn back_button(
@@ -17,7 +16,7 @@ pub fn back_button(
   label: String,
   palette: GuiPalette,
   variant: BackButtonVariant,
-  cx: &App,
+  _cx: &App,
 ) -> Button {
   match variant {
     BackButtonVariant::Icon => Button::new(id)
@@ -35,35 +34,49 @@ pub fn back_button(
         || div().child("←").into_any_element(),
         IntoElement::into_any_element,
       )),
-    BackButtonVariant::Text => {
-      let surface = rgb(palette.surface).into();
-      Button::new(id)
-        .cursor_pointer()
-        .custom(
-          ButtonCustomVariant::new(cx)
-            .color(surface)
-            .foreground(rgb(palette.foreground).into())
-            .hover(surface)
-            .active(surface),
-        )
-        .min_w(px(44.0))
-        .min_h(px(44.0))
-        .px(px(14.0))
-        .py(px(8.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .bg(rgb(palette.surface))
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(palette.foreground))
-        .accessibility_label(label.clone())
-        .child(label)
-    }
   }
 }
 
 pub const PROFILE_ICON: &[u8] = include_bytes!("../../assets/neboshchyt/icons/profile.svg");
+const REFRESH_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>"#;
+const RESET_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>"#;
+
+fn icon_action_button(
+  id: &'static str,
+  label: String,
+  icon: &'static [u8],
+  color: u32,
+  palette: GuiPalette,
+) -> Button {
+  Button::new(id)
+    .outline()
+    .size(px(44.0))
+    .flex_none()
+    .p(px(0.0))
+    .rounded(px(12.0))
+    .bg(rgb(palette.surface))
+    .border_1()
+    .border_color(rgba(border_strong(color)))
+    .text_color(rgb(color))
+    .cursor_pointer()
+    .accessibility_label(label.clone())
+    .tooltip(label)
+    .child(
+      gpui::svg()
+        .data(icon)
+        .size(px(20.0))
+        .flex_none()
+        .text_color(rgb(color)),
+    )
+}
+
+pub fn refresh_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
+  icon_action_button(id, label, REFRESH_ICON, palette.accent, palette)
+}
+
+pub fn reset_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
+  icon_action_button(id, label, RESET_ICON, palette.hot, palette)
+}
 
 pub fn tutorial_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
   Button::new(id)

@@ -1,9 +1,31 @@
 use crate::gui_theme::{GuiPalette, SWITCH_DURATION, SwitchMotion, border_strong};
 use gpui::{
-  AnyElement, App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, px, relative, rgb,
-  rgba,
+  AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+  div, px, relative, rgb, rgba,
 };
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use std::time::Instant;
+
+pub fn segment_button(
+  id: impl Into<ElementId>,
+  label: impl Into<SharedString>,
+  selected: bool,
+  palette: GuiPalette,
+) -> Button {
+  Button::new(id)
+    .cursor_pointer()
+    .ghost()
+    .toggled(selected)
+    .label(label)
+    .h(px(44.0))
+    .flex_1()
+    .min_w(px(0.0))
+    .px(px(2.0))
+    .rounded(px(10.0))
+    .text_sm()
+    .bg(rgba(0))
+    .text_color(rgb(palette.foreground))
+}
 
 #[derive(IntoElement)]
 pub struct SegmentedControl {

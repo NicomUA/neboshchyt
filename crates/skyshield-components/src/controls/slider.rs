@@ -1,28 +1,10 @@
 use crate::gui_theme::{GuiPalette, accent_soft};
 use crate::mission_assets::meter_segments;
-use gpui::{
-  AnyElement, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, px, rgb,
-  rgba,
-};
+use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgba};
 use gpui_kit::base::slider::{Slider, SliderIndicator, SliderState, SliderTrack};
-use gpui_kit::component::slider::Slider as StyledSlider;
 use gpui_kit::prelude::FluentBuilder as _;
 
 pub const SLIDER_PREFERRED_WIDTH: f32 = 110.0;
-
-/// Single- or dual-thumb continuous slider styled with the app palette.
-pub fn slider(
-  state: &gpui::Entity<SliderState>,
-  accessibility_label: impl Into<SharedString>,
-  disabled: bool,
-  palette: GuiPalette,
-) -> impl IntoElement {
-  StyledSlider::new(state)
-    .disabled(disabled)
-    .accessibility_label(accessibility_label)
-    .bg(rgb(palette.accent))
-    .text_color(rgb(palette.foreground))
-}
 
 fn filled_segments(percentage: f32, count: usize) -> usize {
   (percentage.clamp(0.0, 1.0) * count as f32).ceil() as usize

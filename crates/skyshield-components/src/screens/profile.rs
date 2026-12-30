@@ -1,4 +1,5 @@
 use super::panels::panel_column;
+use crate::controls::input::text_input;
 use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
 use crate::mission_assets;
 use gpui::prelude::FluentBuilder;
@@ -6,7 +7,7 @@ use gpui::{
   AnyElement, App, AppContext, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
   Styled, Window, div, px, rgb, rgba,
 };
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use rust_i18n::t;
 use skyshield_core::leaderboard::PlayerProfile;
 
@@ -92,12 +93,10 @@ pub fn content(
               .gap(px(8.0))
               .items_center()
               .child(
-                div().flex_1().min_w(px(0.0)).child(
-                  Input::new(&form.callsign_input)
-                    .rounded(px(12.0))
-                    .border_color(rgb(palette.accent))
-                    .disabled(form.busy),
-                ),
+                div()
+                  .flex_1()
+                  .min_w(px(0.0))
+                  .child(text_input(&form.callsign_input, palette.accent).disabled(form.busy)),
               )
               .child(actions.generate_callsign),
           )
@@ -349,12 +348,10 @@ pub fn rename_modal(
             .gap(px(8.0))
             .items_center()
             .child(
-              div().flex_1().min_w(px(0.0)).child(
-                Input::new(&form.callsign_input)
-                  .rounded(px(12.0))
-                  .border_color(rgb(palette.accent))
-                  .disabled(form.busy),
-              ),
+              div()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(text_input(&form.callsign_input, palette.accent).disabled(form.busy)),
             )
             .child(generate_callsign),
         )
@@ -421,19 +418,9 @@ pub fn restore_modal(
           },
         )
         .child(field_label(t!("profile.player_code").to_string(), palette))
-        .child(
-          Input::new(&form.restore_code_input)
-            .rounded(px(12.0))
-            .border_color(rgb(palette.muted))
-            .disabled(form.busy),
-        )
+        .child(text_input(&form.restore_code_input, palette.muted).disabled(form.busy))
         .child(field_label(t!("profile.recovery_key").to_string(), palette))
-        .child(
-          Input::new(&form.restore_key_input)
-            .rounded(px(12.0))
-            .border_color(rgb(palette.muted))
-            .disabled(form.busy),
-        )
+        .child(text_input(&form.restore_key_input, palette.muted).disabled(form.busy))
         .child(
           div()
             .flex()
