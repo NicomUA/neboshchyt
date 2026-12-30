@@ -1,6 +1,6 @@
-use super::settings::{panel_heading, panel_scroll};
+use super::settings::panel_scroll;
 use super::*;
-use skyshield_components::controls::button::{BackButtonVariant, back_button};
+use skyshield_components::screens::panels::panel_title;
 
 impl SkyShieldApp {
   pub(super) fn render_stats(
@@ -9,15 +9,6 @@ impl SkyShieldApp {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let back = back_button(
-      "stats-back",
-      t!("common.back").to_string(),
-      palette,
-      BackButtonVariant::Icon,
-      cx,
-    )
-    .cursor_pointer()
-    .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
     let reset = div()
       .id("stats-reset")
       .size(px(44.0))
@@ -48,7 +39,7 @@ impl SkyShieldApp {
         &self.app,
         palette,
         available,
-        panel_heading(palette, t!("achievements.title").to_string(), back),
+        panel_title(palette, t!("achievements.title").to_string()),
         reset,
       ))
       .into_any_element()

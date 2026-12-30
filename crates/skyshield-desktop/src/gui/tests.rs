@@ -1188,3 +1188,153 @@ fn tutorial_spotlight_tracks_radar_after_resize(cx: &mut TestAppContext) {
     .unwrap();
   let _ = std::fs::remove_dir_all(dir);
 }
+
+#[gpui::test]
+fn bottom_nav_visibility_and_profile_dot_match_screen_contract(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("desktop-bottom-nav");
+  let window = cx.open_window(size(px(800.0), px(700.0)), |window, cx| {
+    build(
+      AppState::with_paths(Screen::Menu { selected: 0 }, Some(settings), Some(stats)),
+      window,
+      cx,
+    )
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  draw(&mut visual);
+  assert!(visual.debug_bounds("bottom-nav").is_some());
+  assert!(visual.debug_bounds("home-links-footer").is_some());
+  assert!(visual.debug_bounds("profile-dot").is_none());
+
+  let play = visual.debug_bounds("nav-tab-play").expect("play tab");
+  let settings_tab = visual
+    .debug_bounds("nav-tab-settings")
+    .expect("settings tab");
+  let nav = visual.debug_bounds("bottom-nav").expect("bottom nav");
+  // Wide floating pill dock is narrower than the full viewport width.
+  assert!(settings_tab.right() - play.left() < nav.size.width);
+
+  window
+    .update(cx, |game, _, cx| {
+      game.app.profile = Some(skyshield_core::leaderboard::PlayerProfile {
+        player_code: "TESTCODE".into(),
+        callsign: "Pilot".into(),
+        recovery_key: "RECOVERY".into(),
+        rank_all: None,
+        rank_week: None,
+        hits_total: None,
+        submitted_missions: Vec::new(),
+      });
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert!(visual.debug_bounds("profile-dot").is_some());
+
+  window
+    .update(cx, |game, _, cx| {
+      game.app.start_game(Level::Easy, false);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert!(visual.debug_bounds("bottom-nav").is_none());
+  assert!(visual.debug_bounds("home-links-footer").is_none());
+
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn profile_button_visibility_and_open_profile_guards(cx: &mut TestAppContext) {
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    cx.set_reduce_motion(true);
+  });
+  let (settings, stats, dir) = temp_paths("desktop-profile-guard");
+  let window = cx.open_window(size(px(800.0), px(700.0)), |window, cx| {
+    build(
+      AppState::with_paths(Screen::Menu { selected: 0 }, Some(settings), Some(stats)),
+      window,
+      cx,
+    )
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+
+  for (label, screen) in [
+    ("Menu", Screen::Menu { selected: 0 }),
+    ("Stats", Screen::Stats),
+    ("Leaderboard", Screen::Leaderboard),
+    ("Settings", Screen::Settings),
+  ] {
+    window
+      .update(&mut visual, |game, _, cx| {
+        game.app.screen = screen;
+        cx.notify();
+      })
+      .unwrap();
+    draw(&mut visual);
+    assert!(
+      visual.debug_bounds("profile-btn").is_some(),
+      "profile-btn should be visible on {label}"
+    );
+  }
+
+  // Opening Profile twice must be a no-op and preserve an edited callsign draft.
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.app.screen = Screen::Menu { selected: 0 };
+      game.app.profile = Some(skyshield_core::leaderboard::PlayerProfile {
+        player_code: "TESTCODE".into(),
+        callsign: "Pilot".into(),
+        recovery_key: "RECOVERY".into(),
+        rank_all: None,
+        rank_week: None,
+        hits_total: None,
+        submitted_missions: Vec::new(),
+      });
+      game.open_profile(window, cx);
+      game.finish_transition(window, cx);
+      assert!(matches!(game.app.screen, Screen::Profile));
+      game
+        .profile_form
+        .as_ref()
+        .unwrap()
+        .callsign_input
+        .update(cx, |input, cx| input.set_value("Edited", window, cx));
+      game.open_profile(window, cx);
+      assert!(matches!(game.app.screen, Screen::Profile));
+      assert!(game.app.transition.is_none());
+      let value = game
+        .profile_form
+        .as_ref()
+        .unwrap()
+        .callsign_input
+        .read(cx)
+        .value()
+        .to_string();
+      assert_eq!(value, "Edited");
+    })
+    .unwrap();
+
+  // During Playing, profile-btn is hidden and open_profile is a no-op.
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.app.screen = Screen::Menu { selected: 0 };
+      game.start_game(Level::Easy, window, cx);
+      game.finish_transition(window, cx);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  assert!(visual.debug_bounds("profile-btn").is_none());
+
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.open_profile(window, cx);
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.app.transition.is_none());
+    })
+    .unwrap();
+
+  let _ = std::fs::remove_dir_all(dir);
+}

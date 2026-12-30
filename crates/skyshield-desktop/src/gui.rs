@@ -948,46 +948,76 @@ impl Render for SkyShieldApp {
       .child(self.render_title_bar(palette, cx))
       .child(body);
 
-    // Shared home footer on non-playing screens; keep compact version badge during active play.
-    if self.feedback.is_none()
+    // Persistent bottom chrome (links strip + 4-tab nav / wide floating dock) on every
+    // screen except Splash and Playing (which covers both active Gameplay and Result).
+    let show_bottom_chrome =
+      !self.app.hint_menu_open() && !matches!(self.app.screen, Screen::Splash | Screen::Playing);
+    if show_bottom_chrome {
+      let wide = mission_assets::wide_layout(width, height);
+      let active_tab = match self.app.screen {
+        Screen::Menu { .. } | Screen::CustomSetup(_) => {
+          Some(skyshield_components::controls::bottom_nav::NavTab::Play)
+        }
+        Screen::Stats => Some(skyshield_components::controls::bottom_nav::NavTab::Progress),
+        Screen::Leaderboard => {
+          Some(skyshield_components::controls::bottom_nav::NavTab::Leaderboard)
+        }
+        Screen::Settings => Some(skyshield_components::controls::bottom_nav::NavTab::Settings),
+        Screen::Profile | Screen::Splash | Screen::Playing => None,
+      };
+      let view = cx.entity();
+      root = root
+        .child(skyshield_components::corner_links::links_strip(
+          wide,
+          palette,
+          cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+        ))
+        .child(skyshield_components::controls::bottom_nav::bottom_nav(
+          active_tab,
+          wide,
+          palette,
+          move |tab, window, cx| {
+            view.update(cx, |this, cx| {
+              if let Some(screen) = &this.feedback {
+                screen.update(cx, |screen, cx| screen.request_close(cx));
+                return;
+              }
+              match tab {
+                skyshield_components::controls::bottom_nav::NavTab::Play => {
+                  if !matches!(this.app.screen, Screen::Menu { .. }) {
+                    this.show_menu(window, cx);
+                  }
+                }
+                skyshield_components::controls::bottom_nav::NavTab::Progress => {
+                  if !matches!(this.app.screen, Screen::Stats) {
+                    this.begin_transition(Screen::Stats, window, cx);
+                  }
+                }
+                skyshield_components::controls::bottom_nav::NavTab::Leaderboard => {
+                  if !matches!(this.app.screen, Screen::Leaderboard) {
+                    this.open_leaderboard(window, cx);
+                  }
+                }
+                skyshield_components::controls::bottom_nav::NavTab::Settings => {
+                  if !matches!(this.app.screen, Screen::Settings) {
+                    this.open_settings(window, cx);
+                  }
+                }
+              }
+            });
+          },
+        ));
+    } else if self.feedback.is_none()
       && !self.app.hint_menu_open()
       && self.app.transition.is_none()
-      && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
+      && matches!(self.app.screen, Screen::Playing)
     {
-      if matches!(self.app.screen, Screen::Playing) {
-        root = root.child(div().absolute().right(px(8.0)).bottom(px(8.0)).child(
-          skyshield_components::version_badge::version_badge(
-            palette,
-            cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-          ),
-        ));
-      } else {
-        let wide = mission_assets::wide_layout(width, height);
-        root = root.child(
-          div()
-            .debug_selector(|| "home-links-footer".into())
-            .flex_none()
-            .w_full()
-            .flex()
-            .justify_center()
-            .px(px(12.0))
-            .pb(px(8.0))
-            .bg(rgb(palette.background))
-            .child(
-              div()
-                .w_full()
-                .max_w(px(if wide {
-                  mission_assets::WIDE_CONTENT_WIDTH
-                } else {
-                  398.0
-                }))
-                .child(skyshield_components::corner_links::home_links(
-                  palette,
-                  cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-                )),
-            ),
-        );
-      }
+      root = root.child(div().absolute().right(px(8.0)).bottom(px(8.0)).child(
+        skyshield_components::version_badge::version_badge(
+          palette,
+          cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+        ),
+      ));
     }
 
     if self.feedback.is_some() {

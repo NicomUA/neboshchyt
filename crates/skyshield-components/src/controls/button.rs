@@ -1,7 +1,7 @@
 use crate::gui_theme::{GuiPalette, MissionIcon, border_strong, border_subtle, mission_icon};
 use gpui::{
   App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Stateful,
-  Styled, div, px, rgb, rgba,
+  StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use gpui_kit::Img;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
@@ -63,6 +63,8 @@ pub fn back_button(
   }
 }
 
+pub const PROFILE_ICON: &[u8] = include_bytes!("../../assets/neboshchyt/icons/profile.svg");
+
 pub fn tutorial_button(id: &'static str, label: String, palette: GuiPalette) -> Button {
   Button::new(id)
     .cursor_pointer()
@@ -75,6 +77,56 @@ pub fn tutorial_button(id: &'static str, label: String, palette: GuiPalette) -> 
     .border_color(rgba(border_strong(palette.muted)))
     .accessibility_label(label)
     .children(mission_icon(MissionIcon::Tutorial, 24.0, palette))
+}
+
+pub fn profile_button(
+  id: &'static str,
+  label: String,
+  has_profile: bool,
+  palette: GuiPalette,
+) -> Stateful<Div> {
+  let icon_color = if has_profile {
+    palette.accent
+  } else {
+    palette.muted
+  };
+  let border_color = if has_profile {
+    border_strong(palette.accent)
+  } else {
+    border_subtle(palette.muted)
+  };
+  div()
+    .id(id)
+    .relative()
+    .size(px(44.0))
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(px(12.0))
+    .border_1()
+    .border_color(rgba(border_color))
+    .bg(rgb(palette.surface))
+    .cursor_pointer()
+    .hover(|s| s.border_color(rgb(palette.accent)))
+    .aria_label(label)
+    .child(
+      gpui::svg()
+        .data(PROFILE_ICON)
+        .size(px(20.0))
+        .flex_shrink_0()
+        .text_color(rgb(icon_color)),
+    )
+    .children(has_profile.then(|| {
+      div()
+        .debug_selector(|| "profile-dot".into())
+        .absolute()
+        .top(px(6.0))
+        .right(px(6.0))
+        .size(px(7.0))
+        .rounded_full()
+        .bg(rgb(palette.win))
+    }))
 }
 
 pub struct ActionButtonStyle {

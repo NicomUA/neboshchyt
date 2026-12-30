@@ -1,8 +1,9 @@
-use crate::gui_theme::GuiPalette;
+use crate::gui_theme::{GuiPalette, border_subtle};
+use crate::mission_assets::WIDE_CONTENT_WIDTH;
 use crate::version_badge::version_badge;
 use gpui::{
   InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb,
-  svg,
+  rgba, svg,
 };
 use rust_i18n::t;
 use skyshield_core::app::{
@@ -20,6 +21,43 @@ const SAVELIFE_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/savelife
 const U24_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/u24.svg");
 const OLD_BOI_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/oldboi.svg");
 const NICOMUA_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/nicomua.svg");
+
+pub fn links_strip(
+  wide: bool,
+  palette: GuiPalette,
+  on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+  let max_width = if wide { WIDE_CONTENT_WIDTH } else { 398.0 };
+  let strip = div()
+    .debug_selector(|| "home-links-footer".into())
+    .flex_none()
+    .w_full()
+    .flex()
+    .justify_center()
+    .px(px(12.0));
+  if wide {
+    strip.pb(px(4.0)).child(
+      div()
+        .w_full()
+        .max_w(px(max_width))
+        .pt(px(2.0))
+        .border_t_1()
+        .border_color(rgba(border_subtle(palette.muted)))
+        .child(home_links(palette, on_feedback)),
+    )
+  } else {
+    strip
+      .bg(rgb(palette.background))
+      .border_t_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .child(
+        div()
+          .w_full()
+          .max_w(px(max_width))
+          .child(home_links(palette, on_feedback)),
+      )
+  }
+}
 
 pub fn home_links(
   palette: GuiPalette,

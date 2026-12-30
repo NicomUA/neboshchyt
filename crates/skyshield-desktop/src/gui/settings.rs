@@ -261,18 +261,6 @@ impl SkyShieldApp {
       )));
     let mut ambient_track_row = Some(ambient_track_row);
 
-    let back = back_button(
-      "settings-back",
-      t!("common.back").to_string(),
-      palette,
-      BackButtonVariant::Icon,
-      cx,
-    )
-    .cursor_pointer()
-    .on_click(cx.listener(|this, _, window, cx| {
-      this.close_settings(window, cx);
-    }));
-
     let tutorial = tutorial_button(
       "settings-restart-tutorial",
       t!("settings.start_tutorial").to_string(),
@@ -287,7 +275,13 @@ impl SkyShieldApp {
           .when(wide, |column| {
             column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
           })
-          .child(panel_heading(palette, t!("settings.title").to_string(), back).child(tutorial))
+          .child(
+            skyshield_components::screens::panels::panel_title(
+              palette,
+              t!("settings.title").to_string(),
+            )
+            .child(tutorial),
+          )
           .child(
             div()
               .w_full()

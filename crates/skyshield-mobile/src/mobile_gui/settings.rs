@@ -315,15 +315,6 @@ impl MobileSkyShield {
       );
     let mut ambient_track_row = Some(ambient_track_row);
 
-    let back = back_button(
-      "m-settings-back",
-      t!("common.back").to_string(),
-      palette,
-      BackButtonVariant::Icon,
-      cx,
-    )
-    .on_click(cx.listener(|this, _, _, cx| this.close_settings(cx)));
-
     let tutorial = tutorial_button(
       "m-settings-restart-tutorial",
       t!("settings.start_tutorial").to_string(),
@@ -337,7 +328,13 @@ impl MobileSkyShield {
           .when(wide, |column| {
             column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
           })
-          .child(panel_heading(palette, t!("settings.title").to_string(), back).child(tutorial))
+          .child(
+            skyshield_components::screens::panels::panel_title(
+              palette,
+              t!("settings.title").to_string(),
+            )
+            .child(tutorial),
+          )
           .child(
             div()
               .w_full()
@@ -664,7 +661,8 @@ impl MobileSkyShield {
 pub(super) fn panel_scroll(id: &'static str) -> gpui::Stateful<gpui::Div> {
   div()
     .id(id)
-    .size_full()
+    .w_full()
+    .flex_1()
     .min_h(px(0.0))
     .overflow_y_scroll()
     .flex()
