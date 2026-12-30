@@ -1,7 +1,7 @@
 use crate::gui_theme::{GuiPalette, SWITCH_DURATION, SwitchMotion, border_strong};
 use gpui::{
-  AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-  Window, div, px, relative, rgb, rgba,
+  AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+  div, px, relative, rgb, rgba,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use std::time::Instant;
@@ -24,11 +24,7 @@ pub fn segment_button(
     .rounded(px(10.0))
     .text_sm()
     .bg(rgba(0))
-    .text_color(rgb(if selected {
-      palette.accent
-    } else {
-      palette.foreground
-    }))
+    .text_color(rgb(palette.foreground))
 }
 
 #[derive(IntoElement)]

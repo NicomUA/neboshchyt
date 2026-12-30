@@ -5,6 +5,7 @@ use crate::controls::button::{
 use crate::controls::choice_card::radio_card;
 use crate::controls::confirmation::confirmation_modal_with_body;
 use crate::controls::guess_button::{GuessButtonStyle, guess_button};
+use crate::controls::input::{text_input, textarea};
 use crate::controls::layout::section_label;
 use crate::controls::segmented::{SegmentedControl, segment_button};
 use crate::controls::select::{
@@ -13,16 +14,16 @@ use crate::controls::select::{
 use crate::controls::slider::slider_control_layout;
 use crate::controls::stepper::{NumberStepper, number_stepper};
 use crate::controls::switch::{Switch, switch_row};
-use crate::volume::volume_control;
 use crate::gui_theme::{GuiPalette, border_strong, on_fill_color};
 use crate::screens::custom_setup::code_section;
 use crate::toast::{ToastQueue, ToastTone};
+use crate::volume::volume_control;
 use gpui::{
   AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement,
   ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use gpui_kit::base::slider::SliderState;
-use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::select::SelectState;
 use skyshield_core::achievements::AchievementId;
 use skyshield_core::settings::ThemePref;
@@ -225,20 +226,22 @@ pub fn render_dev_screen<V: 'static>(
   )
   .id_scope("dev-nav-compact");
 
-  let body =
-    div()
-      .id("dev-screen-scroll")
-      .flex_1()
-      .min_h(px(0.0))
-      .overflow_y_scroll()
-      .flex()
-      .flex_col()
-      .gap(px(14.0))
-      .pb(px(16.0))
-      .child(
-        section("Toasts", palette)
-          .child(subgroup("toast::{ToastQueue, ToastTone, toast_card}", palette))
-          .child(
+  let body = div()
+    .id("dev-screen-scroll")
+    .flex_1()
+    .min_h(px(0.0))
+    .overflow_y_scroll()
+    .flex()
+    .flex_col()
+    .gap(px(14.0))
+    .pb(px(16.0))
+    .child(
+      section("Toasts", palette)
+        .child(subgroup(
+          "toast::{ToastQueue, ToastTone, toast_card}",
+          palette,
+        ))
+        .child(
           div()
             .flex()
             .flex_wrap()
@@ -309,76 +312,76 @@ pub fn render_dev_screen<V: 'static>(
               )),
             ),
         ),
-      )
-      .child(
-        section("Buttons", palette)
-          .child(subgroup(
-            "controls::button::{action_button, ActionButtonStyle}",
-            palette,
-          ))
-          .child(
-            div()
-              .flex()
-              .flex_wrap()
-              .items_center()
-              .gap(px(8.0))
-              .child(action_button("dev-btn-dialog", "Dialog".into(), neutral()))
-              .child(action_button(
-                "dev-btn-compact",
-                "Compact".into(),
-                ActionButtonStyle::compact(palette),
-              ))
-              .child(action_button(
-                "dev-btn-menu",
-                "Menu".into(),
-                ActionButtonStyle::menu(palette),
-              ))
-              .child(action_button(
-                "dev-btn-modal",
-                "Modal".into(),
-                ActionButtonStyle::modal(palette),
-              )),
-          )
-          .child(subgroup(
-            "controls::button::{back_button, tutorial_button, profile_button}",
-            palette,
-          ))
-          .child(
-            div()
-              .flex()
-              .flex_wrap()
-              .items_center()
-              .gap(px(8.0))
-              .child(back_button(
-                "dev-back-icon",
-                "Back".into(),
-                palette,
-                BackButtonVariant::Icon,
-                cx,
-              ))
-              .child(tutorial_button(
-                "dev-tutorial-btn",
-                "Tutorial".into(),
-                palette,
-              ))
-              .child(profile_button(
-                "dev-profile-empty",
-                "Profile".into(),
-                false,
-                palette,
-              ))
-              .child(profile_button(
-                "dev-profile-active",
-                "Profile".into(),
-                true,
-                palette,
-              )),
-          ),
-      )
-      .child(
-        section("Guess Buttons", palette)
-          .child(subgroup("controls::guess_button::guess_button", palette))
-          .child(
+    )
+    .child(
+      section("Buttons", palette)
+        .child(subgroup(
+          "controls::button::{action_button, ActionButtonStyle}",
+          palette,
+        ))
+        .child(
+          div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(action_button("dev-btn-dialog", "Dialog".into(), neutral()))
+            .child(action_button(
+              "dev-btn-compact",
+              "Compact".into(),
+              ActionButtonStyle::compact(palette),
+            ))
+            .child(action_button(
+              "dev-btn-menu",
+              "Menu".into(),
+              ActionButtonStyle::menu(palette),
+            ))
+            .child(action_button(
+              "dev-btn-modal",
+              "Modal".into(),
+              ActionButtonStyle::modal(palette),
+            )),
+        )
+        .child(subgroup(
+          "controls::button::{back_button, tutorial_button, profile_button}",
+          palette,
+        ))
+        .child(
+          div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(back_button(
+              "dev-back-icon",
+              "Back".into(),
+              palette,
+              BackButtonVariant::Icon,
+              cx,
+            ))
+            .child(tutorial_button(
+              "dev-tutorial-btn",
+              "Tutorial".into(),
+              palette,
+            ))
+            .child(profile_button(
+              "dev-profile-empty",
+              "Profile".into(),
+              false,
+              palette,
+            ))
+            .child(profile_button(
+              "dev-profile-active",
+              "Profile".into(),
+              true,
+              palette,
+            )),
+        ),
+    )
+    .child(
+      section("Guess Buttons", palette)
+        .child(subgroup("controls::guess_button::guess_button", palette))
+        .child(
           div()
             .grid()
             .grid_cols(5)
@@ -409,224 +412,216 @@ pub fn render_dev_screen<V: 'static>(
               GuessButtonStyle::new(palette, 48.0).disabled(true),
             )),
         ),
-      )
-      .child(
-        section("Inputs", palette)
-          .children(state.input.as_ref().map(|input| {
-            div()
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(subgroup(
-                "gpui_kit::component::input::Input (Profile callsign)",
-                palette,
-              ))
-              .child(
-                Input::new(input)
-                  .rounded(px(12.0))
-                  .border_color(rgb(palette.accent)),
-              )
-              .child(
-                div()
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(format!("Value: {input_value}")),
-              )
-          }))
-          .children(state.code_input.as_ref().map(|code_input| {
-            let copy_button = action_button(
-              "dev-code-copy",
-              "Copy".into(),
-              ActionButtonStyle::compact(palette),
-            )
-            .into_any_element();
-            let input_field = gpui_kit::base::input::Input::new(code_input).into_any_element();
-            let launch_button = action_button(
-              "dev-code-launch",
-              "Start".into(),
-              ActionButtonStyle::compact(palette)
-                .bg(palette.accent)
-                .border(false)
-                .text_color(on_fill_color(palette.accent)),
-            )
-            .into_any_element();
-            div()
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(subgroup(
-                "screens::custom_setup::code_section + base::input::Input",
-                palette,
-              ))
-              .child(code_section(
-                "dev-code-preview",
-                "ABCD-1234-WXYZ".into(),
-                copy_button,
-                input_field,
-                launch_button,
-                false,
-                palette,
-              ))
-          }))
-          .children(state.message_input.as_ref().map(|message_input| {
-            div()
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(subgroup(
-                "gpui_kit::component::input::Textarea (Feedback message)",
-                palette,
-              ))
-              .child(
-                Textarea::new(message_input)
-                  .rounded(px(12.0))
-                  .border_color(rgb(palette.accent)),
-              )
-          })),
-      )
-      .child(
-        section("Toggles & Choice", palette)
-          .child(subgroup("controls::switch::switch_row", palette))
-          .child(
-            switch_row(
-              "dev-switch-row",
-              if state.switch_on {
-                "Switch row: ON".into()
-              } else {
-                "Switch row: OFF".into()
-              },
-              state.switch_on,
+    )
+    .child(
+      section("Inputs", palette)
+        .children(state.input.as_ref().map(|input| {
+          div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(subgroup(
+              "controls::input::text_input (Profile callsign)",
               palette,
-              false,
-              cx,
+            ))
+            .child(text_input(input, palette.accent))
+            .child(
+              div()
+                .text_xs()
+                .text_color(rgb(palette.muted))
+                .child(format!("Value: {input_value}")),
             )
+        }))
+        .children(state.code_input.as_ref().map(|code_input| {
+          let copy_button = action_button(
+            "dev-code-copy",
+            "Copy".into(),
+            ActionButtonStyle::compact(palette),
+          )
+          .into_any_element();
+          let input_field = gpui_kit::base::input::Input::new(code_input).into_any_element();
+          let launch_button = action_button(
+            "dev-code-launch",
+            "Start".into(),
+            ActionButtonStyle::compact(palette)
+              .bg(palette.accent)
+              .border(false)
+              .text_color(on_fill_color(palette.accent)),
+          )
+          .into_any_element();
+          div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(subgroup(
+              "screens::custom_setup::code_section + base::input::Input",
+              palette,
+            ))
+            .child(code_section(
+              "dev-code-preview",
+              "ABCD-1234-WXYZ".into(),
+              copy_button,
+              input_field,
+              launch_button,
+              false,
+              palette,
+            ))
+        }))
+        .children(state.message_input.as_ref().map(|message_input| {
+          div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(subgroup(
+              "controls::input::textarea (Feedback message)",
+              palette,
+            ))
+            .child(textarea(message_input, palette.accent))
+        })),
+    )
+    .child(
+      section("Toggles & Choice", palette)
+        .child(subgroup("controls::switch::switch_row", palette))
+        .child(
+          switch_row(
+            "dev-switch-row",
+            if state.switch_on {
+              "Switch row: ON".into()
+            } else {
+              "Switch row: OFF".into()
+            },
+            state.switch_on,
+            palette,
+            false,
+            cx,
+          )
+          .on_click(cx.listener(move |this, _, _, cx| {
+            let s = state_mut(this);
+            s.switch_on = !s.switch_on;
+            cx.notify();
+          })),
+        )
+        .children(state.language_select.as_ref().map(|picker| {
+          div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(subgroup("controls::select::select", palette))
+            .child(select(
+              picker,
+              "dev-language-select",
+              "Language",
+              SelectStyle::new(palette, 44.0),
+            ))
+        }))
+        .child(subgroup(
+          "controls::segmented::{SegmentedControl, segment_button}",
+          palette,
+        ))
+        .child(
+          SegmentedControl::new("dev-segmented", state.segmented, palette, false)
+            .buttons(seg_buttons),
+        )
+        .child(subgroup("controls::choice_card::radio_card", palette))
+        .child(
+          div()
+            .flex()
+            .gap(px(8.0))
+            .child(
+              radio_card(
+                "dev-theme-abyss",
+                ThemePref::AbyssArctic,
+                "Abyss / Arctic".into(),
+                state.selected_theme == ThemePref::AbyssArctic,
+                palette,
+                true,
+              )
+              .on_click(cx.listener(move |this, _, _, cx| {
+                state_mut(this).selected_theme = ThemePref::AbyssArctic;
+                cx.notify();
+              })),
+            )
+            .child(
+              radio_card(
+                "dev-theme-magma",
+                ThemePref::MagmaSolstice,
+                "Magma / Solstice".into(),
+                state.selected_theme == ThemePref::MagmaSolstice,
+                palette,
+                true,
+              )
+              .on_click(cx.listener(move |this, _, _, cx| {
+                state_mut(this).selected_theme = ThemePref::MagmaSolstice;
+                cx.notify();
+              })),
+            )
+            .child(
+              radio_card(
+                "dev-theme-voltaic",
+                ThemePref::VoltaicBlossom,
+                "Voltaic / Blossom".into(),
+                state.selected_theme == ThemePref::VoltaicBlossom,
+                palette,
+                true,
+              )
+              .on_click(cx.listener(move |this, _, _, cx| {
+                state_mut(this).selected_theme = ThemePref::VoltaicBlossom;
+                cx.notify();
+              })),
+            ),
+        ),
+    )
+    .child(
+      section("Stepper & Slider", palette)
+        .child(subgroup("controls::stepper::number_stepper", palette))
+        .child(stepper)
+        .children(state.slider.as_ref().map(|s| {
+          let toggle = div()
+            .id("dev-volume-toggle")
+            .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
               let s = state_mut(this);
-              s.switch_on = !s.switch_on;
+              s.volume_enabled = !s.volume_enabled;
               cx.notify();
-            })),
-          )
-          .children(state.language_select.as_ref().map(|picker| {
-            div()
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(subgroup("controls::select::select", palette))
-              .child(select(
-                picker,
-                "dev-language-select",
-                "Language",
-                SelectStyle::new(palette, 44.0),
-              ))
-          }))
-          .child(subgroup(
-            "controls::segmented::{SegmentedControl, segment_button}",
-            palette,
-          ))
-          .child(
-            SegmentedControl::new("dev-segmented", state.segmented, palette, false)
-              .buttons(seg_buttons),
-          )
-          .child(subgroup("controls::choice_card::radio_card", palette))
-          .child(
-            div()
-              .flex()
-              .gap(px(8.0))
-              .child(
-                radio_card(
-                  "dev-theme-abyss",
-                  ThemePref::AbyssArctic,
-                  "Abyss / Arctic".into(),
-                  state.selected_theme == ThemePref::AbyssArctic,
-                  palette,
-                  true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  state_mut(this).selected_theme = ThemePref::AbyssArctic;
-                  cx.notify();
-                })),
-              )
-              .child(
-                radio_card(
-                  "dev-theme-magma",
-                  ThemePref::MagmaSolstice,
-                  "Magma / Solstice".into(),
-                  state.selected_theme == ThemePref::MagmaSolstice,
-                  palette,
-                  true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  state_mut(this).selected_theme = ThemePref::MagmaSolstice;
-                  cx.notify();
-                })),
-              )
-              .child(
-                radio_card(
-                  "dev-theme-voltaic",
-                  ThemePref::VoltaicBlossom,
-                  "Voltaic / Blossom".into(),
-                  state.selected_theme == ThemePref::VoltaicBlossom,
-                  palette,
-                  true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  state_mut(this).selected_theme = ThemePref::VoltaicBlossom;
-                  cx.notify();
-                })),
-              ),
-          ),
-      )
-      .child(
-        section("Stepper & Slider", palette)
-          .child(subgroup("controls::stepper::number_stepper", palette))
-          .child(stepper)
-          .children(state.slider.as_ref().map(|s| {
-            let toggle = div()
-              .id("dev-volume-toggle")
-              .cursor_pointer()
-              .on_click(cx.listener(move |this, _, _, cx| {
-                let s = state_mut(this);
-                s.volume_enabled = !s.volume_enabled;
-                cx.notify();
-              }))
-              .child(Switch::new(
-                "dev-volume-switch",
-                state.volume_enabled,
-                false,
-                palette,
-              ));
-            div()
-              .flex()
-              .flex_col()
-              .gap(px(4.0))
-              .child(subgroup(
-                "volume::volume_control + controls::slider::slider_control_layout",
-                palette,
-              ))
-              .child(slider_control_layout(
-                volume_control(s, "Volume".into(), state.volume_enabled, true, palette, cx),
-                toggle,
-                40.0,
-              ))
-          })),
-      )
-      .child(
-        section("Bottom Nav", palette)
-          .child(subgroup("controls::bottom_nav::bottom_nav (wide)", palette))
-          .child(nav_preview_wide)
-          .child(subgroup(
-            "controls::bottom_nav::bottom_nav (compact)",
-            palette,
-          ))
-          .child(nav_preview_compact),
-      )
-      .child(
-        section("Popups", palette)
-          .child(subgroup(
-            "controls::confirmation::confirmation_modal_with_body",
-            palette,
-          ))
-          .child(
+            }))
+            .child(Switch::new(
+              "dev-volume-switch",
+              state.volume_enabled,
+              false,
+              palette,
+            ));
+          div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(subgroup(
+              "volume::volume_control + controls::slider::slider_control_layout",
+              palette,
+            ))
+            .child(slider_control_layout(
+              volume_control(s, "Volume".into(), state.volume_enabled, true, palette, cx),
+              toggle,
+              40.0,
+            ))
+        })),
+    )
+    .child(
+      section("Bottom Nav", palette)
+        .child(subgroup("controls::bottom_nav::bottom_nav (wide)", palette))
+        .child(nav_preview_wide)
+        .child(subgroup(
+          "controls::bottom_nav::bottom_nav (compact)",
+          palette,
+        ))
+        .child(nav_preview_compact),
+    )
+    .child(
+      section("Popups", palette)
+        .child(subgroup(
+          "controls::confirmation::confirmation_modal_with_body",
+          palette,
+        ))
+        .child(
           div()
             .flex()
             .flex_wrap()
@@ -662,7 +657,7 @@ pub fn render_dev_screen<V: 'static>(
               ),
             ),
         ),
-      );
+    );
 
   let mut overlay = div()
     .id("dev-screen-overlay")
@@ -776,7 +771,11 @@ pub fn render_dev_screen<V: 'static>(
             action_button("dev-popup-ok", "Confirm".into(), success()).on_click(cx.listener(
               move |this, _, _, cx| {
                 state_mut(this).popup_open = false;
-                toasts_mut(this).push_message("Popup confirmed", ToastTone::Success, Instant::now());
+                toasts_mut(this).push_message(
+                  "Popup confirmed",
+                  ToastTone::Success,
+                  Instant::now(),
+                );
                 cx.notify();
               },
             )),

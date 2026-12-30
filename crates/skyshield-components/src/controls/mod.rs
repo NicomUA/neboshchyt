@@ -5,6 +5,7 @@ pub mod button;
 pub mod choice_card;
 pub mod confirmation;
 pub mod guess_button;
+pub mod input;
 pub mod layout;
 pub mod segmented;
 pub mod select;

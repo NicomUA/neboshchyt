@@ -125,12 +125,11 @@ impl RenderOnce for BottomNav {
       }
     };
 
-    let fade_state = window.use_keyed_state(scoped_id("bottom-nav-fade"), cx, |_, _| {
-      NavFadeState {
+    let fade_state =
+      window.use_keyed_state(scoped_id("bottom-nav-fade"), cx, |_, _| NavFadeState {
         active,
         started: now - SWITCH_DURATION,
-      }
-    });
+      });
     let active_opacity = fade_state.update(cx, |state, _| {
       if reduced_motion {
         state.active = active;
@@ -151,13 +150,12 @@ impl RenderOnce for BottomNav {
 
     let count = NavTab::ALL.len() as f32;
     let target_pos = active.map_or(0.0, |tab| tab.index() as f32);
-    let slide_state = window.use_keyed_state(scoped_id("bottom-nav-slide"), cx, |_, _| {
-      SwitchMotion {
+    let slide_state =
+      window.use_keyed_state(scoped_id("bottom-nav-slide"), cx, |_, _| SwitchMotion {
         target: target_pos,
         from: target_pos,
         started: now - SWITCH_DURATION,
-      }
-    });
+      });
     let slide_pos = slide_state.update(cx, |state, _| {
       if active.is_some() {
         state.update(target_pos, reduced_motion, now, true)

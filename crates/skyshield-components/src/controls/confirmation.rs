@@ -47,9 +47,7 @@ pub fn confirmation_modal_with_body(
         .gap(px(10.0))
         .text_color(rgb(palette.foreground))
         .child(div().font_weight(FontWeight::BOLD).child(title))
-        .children(
-          body.map(|text| div().text_sm().text_color(rgb(palette.muted)).child(text)),
-        )
+        .children(body.map(|text| div().text_sm().text_color(rgb(palette.muted)).child(text)))
         .child(actions),
     )
 }

@@ -3,8 +3,9 @@ use std::{io::Read, time::Duration};
 use crate::{
   controls::{
     button::{BackButtonVariant, back_button},
+    input::{text_input, textarea},
     layout::section_label,
-    segmented::SegmentedControl,
+    segmented::{SegmentedControl, segment_button},
   },
   gui_theme::{GuiPalette, on_fill_color},
 };
@@ -21,7 +22,7 @@ use gpui_kit::base::FocusTrapElement;
 use gpui_kit::component::{
   Disableable, WindowExt,
   button::{Button, ButtonCustomVariant, ButtonVariants},
-  input::{Input, InputState, Textarea, TextareaState},
+  input::{InputState, TextareaState},
 };
 use rust_i18n::t;
 use skyshield_core::feedback::{
@@ -633,27 +634,18 @@ impl FeedbackScreen {
               .flex_1()
               .min_w_0()
               .child(
-                Button::new(id)
-                  .ghost()
-                  .toggled(index == selected)
-                  .label(uppercase_label(t!(label).to_string()))
-                  .h(px(44.))
-                  .w_full()
-                  .min_w_0()
-                  .px(px(2.))
-                  .rounded(px(10.))
-                  .text_sm()
-                  .bg(rgba(0))
-                  .text_color(rgb(palette.foreground))
-                  .when(
-                    !(self.sending || self.choosing || self.capturing),
-                    |button| button.cursor_pointer(),
-                  )
-                  .disabled(self.sending || self.choosing || self.capturing)
-                  .on_click(cx.listener(move |this, _, _, cx| {
-                    this.kind = kind;
-                    cx.notify();
-                  })),
+                segment_button(
+                  id,
+                  uppercase_label(t!(label).to_string()),
+                  index == selected,
+                  palette,
+                )
+                .w_full()
+                .disabled(self.sending || self.choosing || self.capturing)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                  this.kind = kind;
+                  cx.notify();
+                })),
               )
               .into_any_element()
           }),
@@ -681,10 +673,8 @@ impl FeedbackScreen {
           ))
           .child(
             div().debug_selector(|| "feedback-message".into()).child(
-              Textarea::new(&self.message)
+              textarea(&self.message, palette.accent)
                 .font_family(FORM_FONT)
-                .rounded(px(12.))
-                .border_color(rgb(palette.accent))
                 .aria_label(t!("feedback.message").to_string())
                 .disabled(self.sending || self.capturing),
             ),
@@ -701,10 +691,8 @@ impl FeedbackScreen {
           ))
           .child(
             div().debug_selector(|| "feedback-contact".into()).child(
-              Input::new(&self.contact)
+              text_input(&self.contact, palette.accent)
                 .font_family(FORM_FONT)
-                .rounded(px(12.))
-                .border_color(rgb(palette.accent))
                 .aria_label(t!("feedback.contact").to_string())
                 .disabled(self.sending),
             ),

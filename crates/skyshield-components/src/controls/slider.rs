@@ -1,8 +1,6 @@
 use crate::gui_theme::{GuiPalette, accent_soft};
 use crate::mission_assets::meter_segments;
-use gpui::{
-  AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgba,
-};
+use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div, px, rgba};
 use gpui_kit::base::slider::{Slider, SliderIndicator, SliderState, SliderTrack};
 use gpui_kit::prelude::FluentBuilder as _;
 
