@@ -334,6 +334,7 @@ leaderboard.error_credentials: "Invalid code or recovery key."
 leaderboard.error_taken: "This callsign is already taken."
 leaderboard.error_rate_limit: "Too many requests. Try again shortly."
 leaderboard.error_server: "Server error. Please try again later."
+leaderboard.refresh: "Refresh leaderboard"
 profile.next_rank: "↑ Next: #%{rank} (%{name}) — +%{hits}"
 profile.rank_leader: "★ Leading the leaderboard!"
 

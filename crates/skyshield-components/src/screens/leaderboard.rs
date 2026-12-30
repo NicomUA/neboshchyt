@@ -64,61 +64,56 @@ pub fn content(
       .child(actions.select_week),
   );
 
-  if state.loading && state.data.is_none() {
-    return root.child(status_card(
+  let body = if state.loading && state.data.is_none() {
+    status_card(
       palette,
       t!("leaderboard.loading").to_string(),
       palette.muted,
-    ));
-  }
+    )
+  } else if let Some(err) = &state.error {
+    status_card(palette, error_message(err), palette.hot)
+  } else if let Some(data) = &state.data
+    && !data.top.is_empty()
+  {
+    let mut list = div().flex().flex_col().gap(px(6.0));
+    let mut me_in_top = false;
+    for entry in &data.top {
+      if entry.is_me {
+        me_in_top = true;
+      }
+      list = list.child(entry_row(
+        palette,
+        entry.rank,
+        &entry.callsign,
+        entry.hits,
+        entry.is_me,
+      ));
+    }
 
-  if let Some(err) = &state.error {
-    return root.child(status_card(palette, error_message(err), palette.hot));
-  }
+    if !me_in_top && let Some(me) = &data.me {
+      list = list
+        .child(
+          div()
+            .h(px(1.0))
+            .my(px(4.0))
+            .bg(rgba(border_strong(palette.muted))),
+        )
+        .child(entry_row(palette, me.rank, &me.callsign, me.hits, true));
+    }
 
-  let Some(data) = &state.data else {
-    return root.child(status_card(
-      palette,
-      t!("leaderboard.empty").to_string(),
-      palette.muted,
-    ));
+    list
+  } else {
+    status_card(palette, t!("leaderboard.empty").to_string(), palette.muted)
   };
 
-  if data.top.is_empty() {
-    return root.child(status_card(
-      palette,
-      t!("leaderboard.empty").to_string(),
-      palette.muted,
-    ));
-  }
-
-  let mut list = div().flex().flex_col().gap(px(6.0));
-  let mut me_in_top = false;
-  for entry in &data.top {
-    if entry.is_me {
-      me_in_top = true;
-    }
-    list = list.child(entry_row(
-      palette,
-      entry.rank,
-      &entry.callsign,
-      entry.hits,
-      entry.is_me,
-    ));
-  }
-
-  if !me_in_top && let Some(me) = &data.me {
-    list = list
-      .child(
-        div()
-          .h(px(1.0))
-          .my(px(4.0))
-          .bg(rgba(border_strong(palette.muted))),
-      )
-      .child(entry_row(palette, me.rank, &me.callsign, me.hits, true));
-  }
-
-  root.child(list)
+  root.child(
+    div()
+      .flex()
+      .flex_col()
+      .flex_1()
+      .min_h(px(320.0))
+      .child(body),
+  )
 }
 
 pub fn period_tab(

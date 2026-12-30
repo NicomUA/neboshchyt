@@ -1,5 +1,6 @@
 use super::settings::{panel_heading, panel_scroll};
 use super::*;
+use gpui_kit::component::button::Button;
 use skyshield_components::controls::button::{
   ActionButtonStyle, BackButtonVariant, action_button, back_button,
 };
@@ -69,13 +70,12 @@ impl SkyShieldApp {
     .cursor_pointer()
     .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
 
-    let refresh = div()
-      .id("leaderboard-refresh")
+    let refresh_label = t!("leaderboard.refresh").to_string();
+    let refresh = Button::new("leaderboard-refresh")
+      .outline()
       .size(px(44.0))
       .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
+      .p(px(0.0))
       .rounded(px(12.0))
       .bg(rgb(palette.surface))
       .border_1()
@@ -84,6 +84,8 @@ impl SkyShieldApp {
       .text_color(rgb(palette.accent))
       .font(mission_assets::icon_font())
       .cursor_pointer()
+      .accessibility_label(refresh_label.clone())
+      .tooltip(refresh_label)
       .child("↻")
       .on_click(cx.listener(|this, _, _, cx| {
         this.refresh_leaderboard(this.leaderboard.period, cx);

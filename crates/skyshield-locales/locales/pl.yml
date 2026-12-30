@@ -334,6 +334,7 @@ leaderboard.error_credentials: "Nieprawidłowy kod lub klucz."
 leaderboard.error_taken: "Ten znak jest już zajęty."
 leaderboard.error_rate_limit: "Zbyt wiele zapytań. Spróbuj ponownie za chwilę."
 leaderboard.error_server: "Błąd serwera. Spróbuj później."
+leaderboard.refresh: "Odśwież ranking"
 profile.next_rank: "↑ Do #%{rank} (%{name}) — +%{hits}"
 profile.rank_leader: "★ Prowadzisz w rankingu!"
 

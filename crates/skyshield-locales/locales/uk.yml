@@ -334,6 +334,7 @@ leaderboard.error_credentials: "Невірний код або ключ відн
 leaderboard.error_taken: "Цей позивний уже зайнято."
 leaderboard.error_rate_limit: "Забагато запитів. Спробуйте трохи пізніше."
 leaderboard.error_server: "Помилка сервера. Спробуйте пізніше."
+leaderboard.refresh: "Оновити рейтинг"
 profile.next_rank: "↑ До #%{rank} (%{name}) — ще +%{hits}"
 profile.rank_leader: "★ Ви лідер рейтингу!"
 
