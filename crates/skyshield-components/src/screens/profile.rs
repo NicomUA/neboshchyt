@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_kit::component::input::InputState;
 use rust_i18n::t;
-use skyshield_core::leaderboard::PlayerProfile;
+use skyshield_core::{achievements::Achievements, leaderboard::PlayerProfile};
 
 pub struct ProfileFormState {
   pub callsign_input: Entity<InputState>,
@@ -51,8 +51,10 @@ pub struct ProfileActions {
   pub toggle_restore: AnyElement,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn content(
   profile: Option<&PlayerProfile>,
+  achievements: &Achievements,
   form: &ProfileFormState,
   next_rank: Option<String>,
   available: (f32, f32),
@@ -61,6 +63,20 @@ pub fn content(
   actions: ProfileActions,
 ) -> gpui::Div {
   let wide = mission_assets::wide_layout(available.0, available.1);
+  let achievements_section = div()
+    .debug_selector(|| "profile-achievements-section".to_string())
+    .flex()
+    .flex_col()
+    .gap(px(12.0))
+    .min_w(px(0.0))
+    .child(
+      div()
+        .debug_selector(|| "profile-achievements-heading".to_string())
+        .font_family("Neboshchyt Pixel")
+        .text_size(px(23.0))
+        .child(t!("achievements.title").to_string()),
+    )
+    .child(crate::achievements::grid(achievements, palette));
   let root = panel_column()
     .when(wide, |column| {
       column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
@@ -102,7 +118,8 @@ pub fn content(
           )
           .child(actions.primary_action),
       )
-      .child(actions.open_leaderboard),
+      .child(actions.open_leaderboard)
+      .child(achievements_section),
     Some(profile) => {
       let rank_label = profile
         .rank_all
@@ -240,6 +257,7 @@ pub fn content(
           ),
         )
         .child(actions.open_leaderboard)
+        .child(achievements_section)
     }
   }
 }
