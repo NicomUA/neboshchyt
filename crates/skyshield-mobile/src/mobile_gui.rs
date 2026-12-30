@@ -26,7 +26,6 @@ use std::time::Instant;
 
 use skyshield_components::{mission_assets, volume};
 
-mod achievements;
 mod custom_setup;
 mod leaderboard;
 mod menu;
@@ -76,8 +75,8 @@ pub struct MobileSkyShield {
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
   toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
-  locked_hint_toast: Option<(skyshield_core::achievements::AchievementId, Instant)>,
-  toast: Option<skyshield_components::toast::Toast>,
+  toasts: skyshield_components::toast::ToastQueue,
+  dev_screen: skyshield_components::dev_screen::DevScreenState,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   ambient_track_picker: Entity<settings::AmbientTrackPicker>,
@@ -212,8 +211,8 @@ impl MobileSkyShield {
       splash_frame: None,
       menu_frame: None,
       toast_scheduled: None,
-      locked_hint_toast: None,
-      toast: None,
+      toasts: skyshield_components::toast::ToastQueue::new(),
+      dev_screen: skyshield_components::dev_screen::DevScreenState::default(),
       palette_transition: None,
       language_picker,
       ambient_track_picker,
@@ -805,19 +804,23 @@ impl Render for MobileSkyShield {
     let toast = self.app.achievements.notification(now);
     if toast != self.toast_scheduled {
       self.toast_scheduled = toast;
-      if toast.is_some() {
+      if let Some(id) = toast {
         self.app.play_achievement_cue();
-        cx.spawn_in(window, async move |entity, cx| {
-          cx.background_executor()
-            .timer(skyshield_core::achievements::NOTIFICATION_DURATION)
-            .await;
-          let _ = entity.update_in(cx, |_, _, cx| cx.notify());
-        })
-        .detach();
+        self.toasts.push_achievement(id, now);
       }
     }
     if self.app.outcome().is_some() {
       self.maybe_submit_mission(cx);
+    }
+    self.toasts.tick(now, reduced_motion);
+    if self.toasts.needs_frame(now, reduced_motion) {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    } else if let Some(delay) = self.toasts.next_wakeup(now, reduced_motion) {
+      cx.spawn_in(window, async move |entity, cx| {
+        cx.background_executor().timer(delay).await;
+        let _ = entity.update_in(cx, |_, _, cx| cx.notify());
+      })
+      .detach();
     }
     let animate = matches!(self.app.screen, Screen::Playing)
       && !self.app.hint_menu_open()
@@ -996,6 +999,12 @@ impl Render for MobileSkyShield {
             wide,
             palette,
             cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+            cx.listener(|this, _, window, cx| {
+              if this.dev_screen.register_tap() {
+                this.dev_screen.ensure_input(window, cx);
+                cx.notify();
+              }
+            }),
           ))
           .child(skyshield_components::controls::bottom_nav::bottom_nav(
             active_tab,
@@ -1047,6 +1056,12 @@ impl Render for MobileSkyShield {
           .child(skyshield_components::version_badge::version_badge(
             palette,
             cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
+            cx.listener(|this, _, window, cx| {
+              if this.dev_screen.register_tap() {
+                this.dev_screen.ensure_input(window, cx);
+                cx.notify();
+              }
+            }),
           )),
       );
     }
@@ -1100,37 +1115,59 @@ impl Render for MobileSkyShield {
       app = app.child(self.render_daily_done_modal(palette, cx));
     }
 
-    if let Some(id) = toast {
+    if self.dev_screen.open {
+      app = app.child(skyshield_components::dev_screen::render_dev_screen(
+        &self.dev_screen,
+        palette,
+        top_pad,
+        bottom + 16.0,
+        left,
+        right,
+        cx,
+        |this, _, cx| {
+          this.dev_screen.close();
+          cx.notify();
+        },
+        |this| &mut this.toasts,
+        |this| &mut this.dev_screen,
+      ));
+    }
+
+    let visible_toasts = self.toasts.visible();
+    if !visible_toasts.is_empty() {
+      let mut stack = div()
+        .w_full()
+        .max_w(px(340.0))
+        .flex()
+        .flex_col()
+        .gap(px(8.0));
+      for item in visible_toasts {
+        let id = item.id;
+        let card = skyshield_components::toast::toast_card(
+          item,
+          palette,
+          now,
+          reduced_motion,
+          cx.listener(move |this, _, _, cx| {
+            let now = Instant::now();
+            this
+              .toasts
+              .dismiss(id, now, this.app.settings.reduced_motion);
+            cx.notify();
+          }),
+        );
+        stack = stack.child(card);
+      }
       app = app.child(
         div()
           .absolute()
-          .top(px(top_pad))
+          .top(px(top_pad + 48.0))
+          .left(px(12.0 + left))
           .right(px(12.0 + right))
-          .max_w(px(300.0))
-          .child(achievements::toast(id, palette)),
-      );
-    } else if let Some(msg) = self.toast.as_ref().filter(|t| t.is_active(now)) {
-      app = app.child(
-        div()
-          .absolute()
-          .top(px(top_pad))
-          .right(px(12.0 + right))
-          .max_w(px(300.0))
-          .child(skyshield_components::toast::message_toast(msg, palette)),
-      );
-    } else if let Some((id, started)) = self.locked_hint_toast
-      && now.saturating_duration_since(started)
-        < skyshield_core::achievements::NOTIFICATION_DURATION
-    {
-      app = app.child(
-        div()
-          .absolute()
-          .top(px(top_pad))
-          .right(px(12.0 + right))
-          .max_w(px(300.0))
-          .child(skyshield_components::achievements::locked_toast(
-            id, palette,
-          )),
+          .flex()
+          .flex_col()
+          .items_center()
+          .child(stack),
       );
     }
 

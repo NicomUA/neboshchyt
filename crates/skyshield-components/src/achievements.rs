@@ -7,7 +7,7 @@ use rust_i18n::t;
 use skyshield_core::achievements::{AchievementId, Achievements};
 use std::sync::{Arc, OnceLock};
 
-fn label(id: AchievementId, field: &str) -> String {
+pub(crate) fn label(id: AchievementId, field: &str) -> String {
   let key = format!("achievements.{}.{}", id.id(), field);
   t!(&key).to_string()
 }
@@ -151,7 +151,7 @@ pub fn prewarm() {
   }
 }
 
-fn icon(id: Option<AchievementId>, mono: bool) -> Option<gpui::Img> {
+pub(crate) fn icon(id: Option<AchievementId>, mono: bool) -> Option<gpui::Img> {
   static ICONS: [[OnceLock<Option<Arc<RenderImage>>>; 12]; 2] =
     [const { [const { OnceLock::new() }; 12] }; 2];
   let index = id
