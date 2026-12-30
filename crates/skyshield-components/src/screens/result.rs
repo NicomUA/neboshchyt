@@ -99,11 +99,7 @@ pub fn share_button(
     .justify_center()
     .rounded(px(8.0))
     .border_1()
-    .border_color(if copied {
-      rgb(palette.accent).into()
-    } else {
-      border
-    })
+    .border_color(if copied { rgb(palette.accent) } else { border })
     .cursor_pointer()
     .hover(|s| {
       s.border_color(rgb(palette.accent))
@@ -118,16 +114,25 @@ pub fn share_button(
     )
 }
 
+pub struct ResultSlots {
+  pub clock: Option<gpui::AnyElement>,
+  pub share: gpui::AnyElement,
+  pub actions: gpui::AnyElement,
+}
+
 pub fn result_modal(
   palette: crate::gui_theme::GuiPalette,
   mission: &skyshield_core::game::mission::MissionState,
   won: bool,
   overlay: &'static str,
   bottom_padding: f32,
-  clock: Option<gpui::AnyElement>,
-  share: gpui::AnyElement,
-  actions: gpui::AnyElement,
+  slots: ResultSlots,
 ) -> gpui::AnyElement {
+  let ResultSlots {
+    clock,
+    share,
+    actions,
+  } = slots;
   use crate::gui_theme::{MissionIcon, border_strong, mission_icon, with_alpha};
   use gpui::{FontWeight, prelude::*, rgb, rgba};
   use rust_i18n::t;

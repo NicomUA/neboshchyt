@@ -100,12 +100,14 @@ impl SkyShieldApp {
       won,
       overlay,
       12.0,
-      Some(mission_assets::clock(
-        mission.elapsed(Instant::now()),
-        palette,
-      )),
-      share,
-      actions,
+      skyshield_components::screens::result::ResultSlots {
+        clock: Some(mission_assets::clock(
+          mission.elapsed(Instant::now()),
+          palette,
+        )),
+        share,
+        actions,
+      },
     )
   }
 

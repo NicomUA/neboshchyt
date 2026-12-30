@@ -85,7 +85,16 @@ impl MobileSkyShield {
       )
       .into_any_element();
     skyshield_components::screens::result::result_modal(
-      palette, mission, won, overlay, 12.0, None, share, actions,
+      palette,
+      mission,
+      won,
+      overlay,
+      12.0,
+      skyshield_components::screens::result::ResultSlots {
+        clock: None,
+        share,
+        actions,
+      },
     )
   }
 
