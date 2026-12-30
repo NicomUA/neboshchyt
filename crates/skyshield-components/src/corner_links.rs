@@ -26,6 +26,7 @@ pub fn links_strip(
   wide: bool,
   palette: GuiPalette,
   on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+  on_version_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
   let max_width = if wide { WIDE_CONTENT_WIDTH } else { 398.0 };
   let strip = div()
@@ -41,21 +42,23 @@ pub fn links_strip(
         .w_full()
         .max_w(px(max_width))
         .pt(px(2.0))
-        .child(home_links(palette, on_feedback)),
+        .child(home_links(palette, on_feedback, on_version_click)),
     )
   } else {
-    strip.bg(rgb(palette.background)).child(
-      div()
-        .w_full()
-        .max_w(px(max_width))
-        .child(home_links(palette, on_feedback)),
-    )
+    strip
+      .bg(rgb(palette.background))
+      .child(div().w_full().max_w(px(max_width)).child(home_links(
+        palette,
+        on_feedback,
+        on_version_click,
+      )))
   }
 }
 
 pub fn home_links(
   palette: GuiPalette,
   on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+  on_version_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
   div()
     .id("home-links")
@@ -124,7 +127,7 @@ pub fn home_links(
           },
         )),
     )
-    .child(version_badge(palette, on_feedback))
+    .child(version_badge(palette, on_feedback, on_version_click))
 }
 
 struct IconLink {
@@ -190,7 +193,11 @@ mod tests {
         .flex()
         .flex_col()
         .justify_end()
-        .child(home_links(GuiPalette::new(false), |_, _, _| {}))
+        .child(home_links(
+          GuiPalette::new(false),
+          |_, _, _| {},
+          |_, _, _| {},
+        ))
     }
   }
 

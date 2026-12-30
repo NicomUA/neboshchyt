@@ -17,6 +17,7 @@ const BUG_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/bug.svg");
 pub fn version_badge(
   palette: GuiPalette,
   on_feedback: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+  on_version_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
   div()
     .flex()
@@ -26,7 +27,9 @@ pub fn version_badge(
     .text_color(rgb(palette.muted))
     .child(
       div()
+        .id("home-version")
         .debug_selector(|| "home-version".into())
+        .on_click(on_version_click)
         .child(VERSION_LABEL),
     )
     .child(
@@ -73,9 +76,13 @@ mod tests {
         .tab_group()
         .relative()
         .size_full()
-        .child(version_badge(GuiPalette::new(false), |_, _, cx| {
-          cx.open_url(skyshield_core::app::BUG_REPORT_URL);
-        }))
+        .child(version_badge(
+          GuiPalette::new(false),
+          |_, _, cx| {
+            cx.open_url(skyshield_core::app::BUG_REPORT_URL);
+          },
+          |_, _, _| {},
+        ))
     }
   }
 

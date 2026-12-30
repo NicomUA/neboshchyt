@@ -14,21 +14,9 @@ impl SkyShieldApp {
     tone: skyshield_components::toast::ToastTone,
     cx: &mut Context<Self>,
   ) {
-    let started = Instant::now();
-    let toast = skyshield_components::toast::Toast::new(message, tone, started);
-    let duration = toast.duration;
-    self.toast = Some(toast);
+    let now = Instant::now();
+    self.toasts.push_message(message, tone, now);
     cx.notify();
-    cx.spawn(async move |this, cx| {
-      cx.background_executor().timer(duration).await;
-      let _ = this.update(cx, |this, cx| {
-        if this.toast.as_ref().is_some_and(|t| t.started == started) {
-          this.toast = None;
-          cx.notify();
-        }
-      });
-    })
-    .detach();
   }
 
   pub(super) fn open_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
