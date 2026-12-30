@@ -195,11 +195,15 @@ impl MobileSkyShield {
       palette.accent
     };
     let daily_meta = if daily_done {
-      format!(
-        "{} · {}",
-        t!("daily.completed"),
-        t!("daily.streak", count = daily_streak)
-      )
+      if wide {
+        format!(
+          "{} · {}",
+          t!("daily.completed"),
+          t!("daily.streak", count = daily_streak)
+        )
+      } else {
+        t!("daily.completed_short", count = daily_streak).to_string()
+      }
     } else if daily_streak > 0 {
       format!(
         "{} · {}",
@@ -322,7 +326,14 @@ impl MobileSkyShield {
               .line_height(px(12.0))
               .text_color(rgb(palette.muted))
               .truncate()
-              .child(t!("menu.custom_desc").to_string()),
+              .child(
+                if wide {
+                  t!("menu.custom_desc")
+                } else {
+                  t!("menu.custom_desc_short")
+                }
+                .to_string(),
+              ),
           ),
       )
       .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
@@ -361,9 +372,7 @@ impl MobileSkyShield {
     let content = if wide {
       content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
     } else {
-      content
-        .max_w(px(398.0))
-        .min_h(px(mission_assets::MENU_MIN_HEIGHT))
+      content.max_w(px(398.0))
     };
     let scroll = div()
       .id("menu-scroll")
@@ -373,6 +382,7 @@ impl MobileSkyShield {
       .min_h_0()
       .track_scroll(&self.menu_scroll)
       .overflow_y_scroll()
+      .overflow_x_hidden()
       .flex()
       .flex_col()
       .items_center()

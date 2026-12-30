@@ -1496,6 +1496,11 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
   });
   assert_eq!(visual.debug_bounds("home-links-footer"), Some(footer));
   assert!(visual.debug_bounds("home-brand").unwrap().top() < scroll.top());
+  window
+    .update(cx, |game, _, _| {
+      assert_eq!(game.menu_scroll.max_offset().x, px(0.0));
+    })
+    .unwrap();
   let _ = std::fs::remove_dir_all(dir);
 }
 

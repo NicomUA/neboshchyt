@@ -17,6 +17,7 @@ menu.wordmark_bottom: "NIEBA"
 menu.custom: "MISJA WŁASNA"
 menu.custom_short: "WŁASNA"
 menu.custom_desc: "Zakres, cele i czas"
+menu.custom_desc_short: "Własne opcje"
 
 menu.stats_compact: "STATYSTYKI (%{count})"
 
@@ -338,6 +339,7 @@ profile.rank_leader: "★ Prowadzisz w rankingu!"
 
 daily.title: "DYŻUR DNIA"
 daily.completed: "UKOŃCZONO DZIŚ"
+daily.completed_short: "Gotowe · %{count}"
 daily.streak: "SERIA: %{count}"
 daily.attempt_used: "Dzisiejsza codzienna próba została już wykorzystana."
 share.button: "UDOSTĘPNIJ RAPORT"

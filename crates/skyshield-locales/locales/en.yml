@@ -17,6 +17,7 @@ menu.wordmark_bottom: "GAME"
 menu.custom: "CUSTOM MODE"
 menu.custom_short: "CUSTOM"
 menu.custom_desc: "Range, targets & timer"
+menu.custom_desc_short: "Your rules"
 
 menu.stats_compact: "STATS (%{count})"
 
@@ -338,6 +339,7 @@ profile.rank_leader: "★ Leading the leaderboard!"
 
 daily.title: "DAILY WATCH"
 daily.completed: "COMPLETED TODAY"
+daily.completed_short: "Done · %{count}"
 daily.streak: "STREAK: %{count}"
 daily.attempt_used: "Daily attempt already used today."
 share.button: "SHARE REPORT"

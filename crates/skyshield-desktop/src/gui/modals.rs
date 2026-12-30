@@ -48,30 +48,19 @@ impl SkyShieldApp {
       )
     };
     let is_daily = mission.is_daily();
-    let share_label = if self.report_copied() {
-      t!("share.copied").to_string()
-    } else {
-      t!("share.button").to_string()
-    };
+    let copied = self.report_copied();
     let report = mission.share_report(mission.elapsed(Instant::now()));
+    let share =
+      skyshield_components::screens::result::share_button("share-report-btn", palette, copied)
+        .on_click(cx.listener(move |this, _, _, cx| {
+          this.copy_share_text(report.clone(), cx);
+        }))
+        .into_any_element();
     let actions = div()
       .w_full()
       .flex()
       .flex_col()
       .gap(px(8.0))
-      .child(
-        action_button(
-          "share-report-btn",
-          share_label,
-          ActionButtonStyle::modal(palette).full_width(true),
-        )
-        .border_color(rgb(palette.accent))
-        .text_color(rgb(palette.foreground))
-        .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
-        .on_click(cx.listener(move |this, _, _, cx| {
-          this.copy_share_text(report.clone(), cx);
-        })),
-      )
       .when(!is_daily, |el| {
         el.child(
           button(retry_id, t!("common.play_again").to_string())
@@ -111,11 +100,14 @@ impl SkyShieldApp {
       won,
       overlay,
       12.0,
-      Some(mission_assets::clock(
-        mission.elapsed(Instant::now()),
-        palette,
-      )),
-      actions,
+      skyshield_components::screens::result::ResultSlots {
+        clock: Some(mission_assets::clock(
+          mission.elapsed(Instant::now()),
+          palette,
+        )),
+        share,
+        actions,
+      },
     )
   }
 
@@ -126,20 +118,16 @@ impl SkyShieldApp {
   ) -> AnyElement {
     let record = self.app.daily_record_today().cloned();
     let streak = self.app.daily_streak_today();
-    let share_label = if self.report_copied() {
-      t!("share.copied").to_string()
-    } else {
-      t!("share.button").to_string()
-    };
     let report = record.as_ref().and_then(|r| r.report.clone());
+    let code = record.as_ref().and_then(|r| r.mission_code.clone());
+    let copied = self.report_copied();
     let summary = record.as_ref().map_or_else(
       || t!("daily.attempt_used").to_string(),
       |r| {
         format!(
-          "{} · {} · {}",
+          "{} · {}",
           t!("mission.targets_hit", hits = r.hits, total = r.targets),
           t!("daily.streak", count = streak),
-          r.mission_code.as_deref().unwrap_or(""),
         )
       },
     );
@@ -159,21 +147,19 @@ impl SkyShieldApp {
             .text_center()
             .child(summary),
         )
-        .when_some(report, |el, report| {
-          el.child(
-            action_button(
-              "daily-share-btn",
-              share_label,
-              ActionButtonStyle::modal(palette)
-                .full_width(true)
-                .bg(palette.accent)
-                .border(false)
-                .text_color(on_fill_color(palette.accent)),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-              this.copy_share_text(report.clone(), cx);
-            })),
-          )
+        .when_some(code, |el, code| {
+          let share = if let Some(report) = report.clone() {
+            skyshield_components::screens::result::share_button("daily-share-btn", palette, copied)
+              .on_click(cx.listener(move |this, _, _, cx| {
+                this.copy_share_text(report.clone(), cx);
+              }))
+              .into_any_element()
+          } else {
+            div().into_any_element()
+          };
+          el.child(skyshield_components::screens::result::mission_code_card(
+            palette, code, share,
+          ))
         })
         .child(
           action_button(

@@ -28,15 +28,111 @@ pub fn result_rating(
     )
 }
 
+pub fn mission_code_card(
+  palette: crate::gui_theme::GuiPalette,
+  code: String,
+  share: gpui::AnyElement,
+) -> gpui::Div {
+  use crate::gui_theme::{border_strong, with_alpha};
+  use gpui::{FontWeight, rgb, rgba};
+  use rust_i18n::t;
+  let border = rgba(border_strong(palette.accent));
+  div()
+    .w_full()
+    .rounded(px(10.0))
+    .bg(rgba(with_alpha(palette.accent, 0x16)))
+    .border_1()
+    .border_color(border)
+    .pl(px(12.0))
+    .pr(px(6.0))
+    .py(px(6.0))
+    .flex()
+    .items_center()
+    .justify_between()
+    .gap(px(8.0))
+    .child(
+      div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(2.0))
+        .child(
+          div()
+            .text_xs()
+            .text_color(rgb(palette.muted))
+            .child(t!("code.label").to_string()),
+        )
+        .child(
+          div()
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette.foreground))
+            .child(code),
+        ),
+    )
+    .child(share)
+}
+
+pub fn share_button(
+  id: &'static str,
+  palette: crate::gui_theme::GuiPalette,
+  copied: bool,
+) -> gpui::Stateful<gpui::Div> {
+  use crate::gui_theme::{accent_soft, border_strong};
+  use gpui::{rgb, rgba, svg};
+  const SHARE_SVG: &[u8] = include_bytes!("../../assets/neboshchyt/icons/share.svg");
+  const CHECK_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>"#;
+  let border = rgba(border_strong(palette.accent));
+  let icon_color = if copied {
+    palette.accent
+  } else {
+    palette.foreground
+  };
+  div()
+    .id(id)
+    .size(px(44.0))
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(px(8.0))
+    .border_1()
+    .border_color(if copied { rgb(palette.accent) } else { border })
+    .cursor_pointer()
+    .hover(|s| {
+      s.border_color(rgb(palette.accent))
+        .bg(rgba(accent_soft(palette.accent)))
+    })
+    .child(
+      svg()
+        .data(if copied { CHECK_SVG } else { SHARE_SVG })
+        .size(px(18.0))
+        .flex_shrink_0()
+        .text_color(rgb(icon_color)),
+    )
+}
+
+pub struct ResultSlots {
+  pub clock: Option<gpui::AnyElement>,
+  pub share: gpui::AnyElement,
+  pub actions: gpui::AnyElement,
+}
+
 pub fn result_modal(
   palette: crate::gui_theme::GuiPalette,
   mission: &skyshield_core::game::mission::MissionState,
   won: bool,
   overlay: &'static str,
   bottom_padding: f32,
-  clock: Option<gpui::AnyElement>,
-  actions: gpui::AnyElement,
+  slots: ResultSlots,
 ) -> gpui::AnyElement {
+  let ResultSlots {
+    clock,
+    share,
+    actions,
+  } = slots;
   use crate::gui_theme::{MissionIcon, border_strong, mission_icon, with_alpha};
   use gpui::{FontWeight, prelude::*, rgb, rgba};
   use rust_i18n::t;
@@ -172,37 +268,25 @@ pub fn result_modal(
                 .child(attempts)
                 .children(clock),
             )
-            .child(
-              div()
-                .w_full()
-                .rounded(px(10.0))
-                .bg(rgba(with_alpha(palette.accent, 0x16)))
-                .border_1()
-                .border_color(border)
-                .px(px(12.0))
-                .py(px(8.0))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(2.0))
-                .child(
-                  div()
-                    .text_xs()
-                    .text_color(rgb(palette.muted))
-                    .child(t!("code.label").to_string()),
-                )
-                .child(
-                  div()
-                    .w_full()
-                    .text_center()
-                    .text_xs()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(palette.foreground))
-                    .child(mission.code()),
-                ),
-            )
+            .child(mission_code_card(palette, mission.code(), share))
             .child(actions),
         ),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::gui_theme::GuiPalette;
+  use gpui::IntoElement;
+
+  #[test]
+  fn share_button_and_mission_code_card_build_for_both_states() {
+    let palette = GuiPalette::new(false);
+    for copied in [false, true] {
+      let share = share_button("test-share", palette, copied).into_any_element();
+      let _card = mission_code_card(palette, "ABCD-1234".to_string(), share);
+    }
+  }
 }

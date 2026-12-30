@@ -32,24 +32,3 @@ pub fn panel_heading(palette: GuiPalette, title: String, back: impl IntoElement)
         .child(title),
     )
 }
-
-pub fn panel_title(palette: GuiPalette, title: String) -> gpui::Div {
-  div()
-    .flex()
-    .min_h(px(50.0))
-    .items_center()
-    .gap(px(8.0))
-    .child(
-      div()
-        .flex_1()
-        .min_w(px(0.0))
-        .pb(px(8.0))
-        .border_b_1()
-        .border_color(rgb(palette.accent))
-        .text_color(rgb(palette.foreground))
-        .text_center()
-        .font_family("Neboshchyt Pixel")
-        .text_size(px(23.0))
-        .child(title),
-    )
-}
