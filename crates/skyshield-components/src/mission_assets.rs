@@ -787,9 +787,8 @@ const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
 pub const MENU_BRAND_TOP: f32 = 14.0;
 pub const MENU_CARD_MAX_HEIGHT: f32 = 84.0;
-// Brand block, daily card, four full-height cards, two rows of footer buttons, and section/grid gaps.
-pub const MENU_MIN_HEIGHT: f32 =
-  218.0 + 58.0 + 4.0 * MENU_CARD_MAX_HEIGHT + 2.0 * 48.0 + 7.0 * 12.0;
+// Brand block, compact daily card, five full-height mission cards, and section/grid gaps.
+pub const MENU_MIN_HEIGHT: f32 = 218.0 + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
 
 // Leave room for two columns after viewport padding and mobile safe insets.
 pub const WIDE_MIN_WIDTH: f32 = 720.0;

@@ -1,6 +1,5 @@
 use super::gui_theme::{MissionIcon, mission_icon};
 use super::*;
-use skyshield_components::controls::button::{ActionButtonStyle, action_button};
 use skyshield_core::game::mission::MissionConfig;
 use std::time::Duration;
 
@@ -162,10 +161,6 @@ impl SkyShieldApp {
       );
     }
 
-    let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
-      action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
-    };
-
     let today = skyshield_core::game::daily::utc_day_now();
     let daily_level = skyshield_core::game::daily::daily_level(today);
     let daily_done = self.app.daily_record_today().is_some();
@@ -193,40 +188,58 @@ impl SkyShieldApp {
     let daily_card = div()
       .opacity(footer_opacity)
       .id("menu-daily")
-      .w_full()
-      .min_h(px(58.0))
-      .px(px(14.0))
-      .py(px(10.0))
-      .rounded(px(14.0))
+      .min_w_0()
+      .min_h(px(40.0))
+      .px(px(10.0))
+      .py(px(4.0))
+      .rounded(px(12.0))
       .border_1()
       .border_color(rgba(border_strong(daily_accent)))
       .bg(rgba(accent_soft(daily_accent)))
       .hover(|s| s.border_color(rgb(daily_accent)))
       .flex()
       .items_center()
-      .justify_between()
-      .gap(px(12.0))
+      .gap(px(8.0))
       .cursor_pointer()
       .child(
         div()
+          .size(px(24.0))
+          .flex_none()
+          .rounded(px(7.0))
+          .bg(rgba(accent_soft(daily_accent)))
+          .flex()
+          .items_center()
+          .justify_center()
+          .text_color(rgb(daily_accent))
+          .text_size(px(13.0))
+          .child("★"),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
           .flex()
           .flex_col()
-          .gap(px(2.0))
           .child(
             div()
               .font_weight(FontWeight::BOLD)
-              .text_size(px(16.0))
+              .text_size(px(12.0))
+              .line_height(px(14.0))
               .text_color(rgb(palette.foreground))
+              .truncate()
               .child(t!("daily.title").to_string()),
           )
           .child(
             div()
-              .text_size(px(13.0))
-              .text_color(rgb(palette.muted))
+              .text_size(px(10.0))
+              .line_height(px(12.0))
+              .font_weight(FontWeight::SEMIBOLD)
+              .text_color(rgb(daily_accent))
+              .truncate()
               .child(daily_meta),
           ),
       )
-      .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
       .on_click(cx.listener(|this, _, window, cx| {
         if matches!(this.app.screen, Screen::Splash) {
           this.finish_transition(window, cx);
@@ -234,73 +247,85 @@ impl SkyShieldApp {
         this.start_daily(window, cx);
       }));
 
+    let (_, custom_opacity) = reveal(4);
+    let custom_card = div()
+      .opacity(custom_opacity)
+      .id("menu-custom-card")
+      .min_w_0()
+      .min_h(px(40.0))
+      .px(px(10.0))
+      .py(px(4.0))
+      .rounded(px(12.0))
+      .border_1()
+      .border_dashed()
+      .border_color(rgba(border_strong(palette.accent)))
+      .bg(rgb(palette.surface_elevated))
+      .hover(|s| s.border_color(rgb(palette.accent)))
+      .flex()
+      .items_center()
+      .gap(px(8.0))
+      .cursor_pointer()
+      .child(
+        div()
+          .size(px(24.0))
+          .flex_none()
+          .rounded(px(7.0))
+          .bg(rgba(accent_soft(palette.accent)))
+          .flex()
+          .items_center()
+          .justify_center()
+          .children(mission_icon(MissionIcon::Sliders, 15.0, palette)),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
+          .flex()
+          .flex_col()
+          .child(
+            div()
+              .font_weight(FontWeight::BOLD)
+              .text_size(px(12.0))
+              .line_height(px(14.0))
+              .text_color(rgb(palette.foreground))
+              .truncate()
+              .child(t!("custom.title").to_string()),
+          )
+          .child(
+            div()
+              .text_size(px(10.0))
+              .line_height(px(12.0))
+              .text_color(rgb(palette.muted))
+              .truncate()
+              .child(t!("menu.custom_desc").to_string()),
+          ),
+      )
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
+      .on_click(cx.listener(|this, _, window, cx| {
+        if matches!(this.app.screen, Screen::Splash) {
+          this.finish_transition(window, cx);
+        }
+        if let Some(target) = this.app.custom_setup_target() {
+          this.begin_transition(target, window, cx);
+        }
+      }));
+
+    let quick_row = div()
+      .w_full()
+      .grid()
+      .grid_cols(2)
+      .gap(px(if wide { 12.0 } else { 10.0 }))
+      .child(daily_card)
+      .child(custom_card);
+
     let content = div()
       .w_full()
       .flex()
       .flex_col()
-      .gap(px(12.0))
+      .gap(px(if wide { 12.0 } else { 8.0 }))
       .child(brand)
-      .child(daily_card)
+      .child(quick_row)
       .child(cards);
-    let content = content.child(
-      div()
-        .opacity(footer_opacity)
-        .flex_none()
-        .grid()
-        .grid_cols(2)
-        .gap(px(12.0))
-        .child(
-          footer_button(
-            "menu-custom",
-            t!("custom.title").to_string(),
-            mission_icon(MissionIcon::Sliders, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(window, cx);
-            }
-            if let Some(target) = this.app.custom_setup_target() {
-              this.begin_transition(target, window, cx);
-            }
-          })),
-        )
-        .child(
-          footer_button(
-            "menu-stats",
-            t!("achievements.title").to_string(),
-            mission_icon(MissionIcon::Trophy, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, window, cx| {
-            this.begin_transition(Screen::Stats, window, cx);
-          })),
-        )
-        .child(
-          footer_button(
-            "menu-profile",
-            t!("profile.title").to_string(),
-            mission_icon(MissionIcon::Patrol, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(window, cx);
-            }
-            this.open_profile(window, cx);
-          })),
-        )
-        .child(
-          footer_button(
-            "menu-leaderboard",
-            t!("leaderboard.title").to_string(),
-            mission_icon(MissionIcon::Stats, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(window, cx);
-            }
-            this.open_leaderboard(window, cx);
-          })),
-        ),
-    );
 
     let content = if wide {
       content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
@@ -309,53 +334,23 @@ impl SkyShieldApp {
         .max_w(px(398.0))
         .min_h(px(mission_assets::MENU_MIN_HEIGHT))
     };
-    let content = div()
-      .flex_1()
-      .min_h_0()
-      .w_full()
-      .flex()
-      .flex_col()
-      .child(
-        div()
-          .id("menu-scroll")
-          .debug_selector(|| "home-scroll".into())
-          .flex_1()
-          .w_full()
-          .min_h_0()
-          .track_scroll(&self.menu_scroll)
-          .overflow_y_scroll()
-          .flex()
-          .flex_col()
-          .items_center()
-          .px(px(12.0))
-          .pt(px(mission_assets::MENU_TOP))
-          .pb(px(16.0))
-          .child(content),
-      )
-      .child(
-        div()
-          .debug_selector(|| "home-links-footer".into())
-          .opacity(footer_opacity)
-          .flex_none()
-          .w_full()
-          .flex()
-          .justify_center()
-          .px(px(12.0))
-          .pb(px(8.0))
-          .child(
-            div()
-              .w_full()
-              .max_w(px(if wide {
-                mission_assets::WIDE_CONTENT_WIDTH
-              } else {
-                398.0
-              }))
-              .child(skyshield_components::corner_links::home_links(
-                palette,
-                cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-              )),
-          ),
-      );
+    let content = div().flex_1().min_h_0().w_full().flex().flex_col().child(
+      div()
+        .id("menu-scroll")
+        .debug_selector(|| "home-scroll".into())
+        .flex_1()
+        .w_full()
+        .min_h_0()
+        .track_scroll(&self.menu_scroll)
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .items_center()
+        .px(px(12.0))
+        .pt(px(mission_assets::MENU_TOP))
+        .pb(px(16.0))
+        .child(content),
+    );
     let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => content.into_any_element(),

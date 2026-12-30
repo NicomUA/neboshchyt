@@ -1,6 +1,6 @@
-use super::settings::{panel_heading, panel_scroll};
+use super::settings::panel_scroll;
 use super::*;
-use skyshield_components::controls::button::{BackButtonVariant, back_button};
+use skyshield_components::screens::panels::panel_title;
 
 impl MobileSkyShield {
   pub(super) fn render_stats(
@@ -9,14 +9,6 @@ impl MobileSkyShield {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let back = back_button(
-      "mobile-stats-back",
-      t!("common.back").to_string(),
-      palette,
-      BackButtonVariant::Icon,
-      cx,
-    )
-    .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
     let reset = div()
       .id("mobile-stats-reset")
       .size(px(44.0))
@@ -47,7 +39,7 @@ impl MobileSkyShield {
         &self.app,
         palette,
         available,
-        panel_heading(palette, t!("achievements.title").to_string(), back),
+        panel_title(palette, t!("achievements.title").to_string()),
         reset,
       ))
       .into_any_element()
@@ -121,7 +113,7 @@ fn last_achievement_clears_version_badge_at_scroll_bottom_isolated(cx: &mut gpui
       };
       let swipe = |visual: &mut VisualTestContext| {
         for (phase, y) in [
-          (TouchPhase::Started, 400.0),
+          (TouchPhase::Started, 340.0),
           (TouchPhase::Moved, 100.0),
           (TouchPhase::Ended, 100.0),
         ] {
@@ -150,7 +142,10 @@ fn last_achievement_clears_version_badge_at_scroll_bottom_isolated(cx: &mut gpui
       let last = visual
         .debug_bounds("achievement-cell-game_launched_100")
         .unwrap();
-      assert!(last.top() < initial.top(), "{locale}: did not scroll");
+      assert!(
+        last.top() < initial.top(),
+        "{locale} touch={touch}: did not scroll (initial={initial:?}, last={last:?})"
+      );
       if touch {
         swipe(&mut visual);
       } else {

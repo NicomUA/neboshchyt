@@ -709,11 +709,11 @@ fn settings_and_stats_scroll_with_touch_swipes(cx: &mut gpui::TestAppContext) {
         .into_iter()
         .find(|quad| {
           let bounds = quad.bounds;
-          (bounds.left().0 - 12.0 * scale).abs() < 2.0
+          bounds.left().0 > 200.0 * scale
             && (bounds.size.width.0 - 44.0 * scale).abs() < 2.0
             && (bounds.size.height.0 - 44.0 * scale).abs() < 2.0
         })
-        .expect("back button bounds")
+        .expect("header action button bounds")
     });
 
     for (phase, y) in [
@@ -740,7 +740,7 @@ fn settings_and_stats_scroll_with_touch_swipes(cx: &mut gpui::TestAppContext) {
             && quad.background.as_solid() == before.background.as_solid()
             && quad.border_color == before.border_color
         })
-        .expect("back button remains visible after swipe");
+        .expect("header action button remains visible after swipe");
       assert!(
         after.bounds.top() < before.bounds.top(),
         "content did not move upward: before={:?}, after={:?}",
@@ -1418,21 +1418,31 @@ fn home_uses_a_grid_only_in_wide_viewports(cx: &mut gpui::TestAppContext) {
       let _ = window.draw(cx);
     });
     let brand = visual.debug_bounds("home-brand").unwrap();
+    let daily = visual.debug_bounds("home-daily").unwrap();
     let first = visual.debug_bounds("home-card-0").unwrap();
     let second = visual.debug_bounds("home-card-1").unwrap();
     let third = visual.debug_bounds("home-card-2").unwrap();
-    let footer = visual.debug_bounds("home-footer").unwrap();
-    assert!(brand.bottom() <= first.top());
+    let custom = visual.debug_bounds("home-card-4").unwrap();
+    let footer = visual.debug_bounds("home-links-footer").unwrap();
+    assert!(brand.bottom() <= daily.top());
+    assert_eq!(daily.top(), custom.top());
+    assert!(daily.right() <= custom.left());
+    assert!(custom.bottom() <= first.top());
     if wide {
       assert_eq!(first.top(), second.top());
       assert!(first.right() <= second.left());
       assert!(first.bottom() <= third.top());
+      assert_eq!(daily.left(), first.left());
+      assert_eq!(custom.right(), second.right());
       assert!((f32::from(brand.left() + brand.size.width / 2.0) - width / 2.0).abs() < 1.0);
     } else {
+      assert_eq!(daily.left(), first.left());
+      assert_eq!(custom.right(), first.right());
       assert!(first.bottom() <= second.top());
       assert!(second.bottom() <= third.top());
     }
-    assert!(third.bottom() <= footer.top());
+    let nav = visual.debug_bounds("bottom-nav").unwrap();
+    assert!(footer.bottom() <= nav.top());
     let _ = std::fs::remove_dir_all(dir);
   }
 }
@@ -1490,12 +1500,12 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
-fn home_profile_and_leaderboard_are_reachable_by_scrolling(cx: &mut gpui::TestAppContext) {
+fn home_profile_and_bottom_nav_tabs_are_accessible(cx: &mut gpui::TestAppContext) {
   use super::MobileSkyShield;
   use gpui::{VisualTestContext, px, size};
 
   cx.update(gpui_kit::init);
-  let (settings, stats, dir) = temp_paths("home-profile-scroll");
+  let (settings, stats, dir) = temp_paths("home-profile-nav");
   let viewport = size(px(393.0), px(763.0));
   let window = cx.open_window(viewport, |window, cx| {
     let app = test_state(settings, stats);
@@ -1505,47 +1515,96 @@ fn home_profile_and_leaderboard_are_reachable_by_scrolling(cx: &mut gpui::TestAp
   visual.update(|window, cx| {
     let _ = window.draw(cx);
   });
-  let scroll = visual.debug_bounds("home-scroll").expect("scroll area");
-  let footer = visual.debug_bounds("home-footer").expect("home footer");
+  let brand = visual.debug_bounds("home-brand").expect("home brand");
   let profile = visual.debug_bounds("home-profile").expect("profile button");
+  assert!(profile.top() >= brand.top() && profile.right() <= brand.right());
+  assert!(visual.debug_bounds("profile-dot").is_none());
+
+  let nav = visual.debug_bounds("bottom-nav").expect("bottom nav");
+  let play = visual.debug_bounds("nav-tab-play").expect("play tab");
+  let progress = visual
+    .debug_bounds("nav-tab-progress")
+    .expect("progress tab");
   let leaderboard = visual
-    .debug_bounds("home-leaderboard")
-    .expect("leaderboard button");
-  assert_eq!(profile.top(), leaderboard.top());
-  assert!(profile.right() <= leaderboard.left());
-  assert!(profile.bottom() <= footer.bottom());
-  assert!(leaderboard.bottom() <= footer.bottom());
-  let max_offset = window
-    .update(cx, |game, _, _| game.menu_scroll.max_offset().y)
-    .unwrap();
-  assert!(
-    max_offset > px(0.0),
-    "menu scroll should overflow when content exceeds narrow viewport"
-  );
+    .debug_bounds("nav-tab-leaderboard")
+    .expect("leaderboard tab");
+  let settings_tab = visual
+    .debug_bounds("nav-tab-settings")
+    .expect("settings tab");
+  assert!(play.right() <= progress.left());
+  assert!(progress.right() <= leaderboard.left());
+  assert!(leaderboard.right() <= settings_tab.left());
+  assert!(nav.bottom() <= viewport.height);
+
   window
     .update(cx, |game, _, cx| {
-      game
-        .menu_scroll
-        .set_offset(gpui::point(px(0.0), -max_offset));
+      game.app.profile = Some(skyshield_core::leaderboard::PlayerProfile {
+        player_code: "TESTCODE".into(),
+        callsign: "Pilot".into(),
+        recovery_key: "RECOVERY".into(),
+        rank_all: None,
+        rank_week: None,
+        hits_total: None,
+        submitted_missions: Vec::new(),
+      });
       cx.notify();
     })
     .unwrap();
   visual.update(|window, cx| {
     let _ = window.draw(cx);
   });
-  let profile = visual.debug_bounds("home-profile").expect("profile button");
-  let leaderboard = visual
-    .debug_bounds("home-leaderboard")
-    .expect("leaderboard button");
-  assert!(
-    profile.top() >= scroll.top() && profile.bottom() <= scroll.bottom(),
-    "profile: {profile:?}, scroll: {scroll:?}"
-  );
-  assert!(
-    leaderboard.top() >= scroll.top() && leaderboard.bottom() <= scroll.bottom(),
-    "leaderboard: {leaderboard:?}, scroll: {scroll:?}"
-  );
+  assert!(visual.debug_bounds("profile-dot").is_some());
   let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn bottom_nav_visibility_matches_screen_contract(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileSkyShield, Screen};
+  use gpui::{VisualTestContext, px, size};
+  use skyshield_core::game::mission::MissionConfig;
+
+  cx.update(gpui_kit::init);
+  let visible_screens = [
+    Screen::Menu { selected: 0 },
+    Screen::Stats,
+    Screen::Leaderboard,
+    Screen::Settings,
+    Screen::Profile,
+    Screen::CustomSetup(MissionConfig::preset(Level::Easy)),
+  ];
+  for screen in visible_screens {
+    let window = cx.open_window(size(px(393.0), px(763.0)), |window, cx| {
+      MobileSkyShield::with_app(AppState::with_paths(screen, None, None), window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    visual.update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    assert!(
+      visual.debug_bounds("bottom-nav").is_some(),
+      "bottom-nav must be visible on this screen"
+    );
+  }
+
+  let hidden_window = cx.open_window(size(px(393.0), px(763.0)), |window, cx| {
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.start_game(Level::Easy, false);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*hidden_window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  assert!(visual.debug_bounds("bottom-nav").is_none());
+
+  let splash_window = cx.open_window(size(px(393.0), px(763.0)), |window, cx| {
+    MobileSkyShield::with_app(AppState::with_paths(Screen::Splash, None, None), window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*splash_window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  assert!(visual.debug_bounds("bottom-nav").is_none());
 }
 
 #[gpui::test]

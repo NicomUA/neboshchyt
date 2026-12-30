@@ -32,6 +32,14 @@ impl SkyShieldApp {
   }
 
   pub(super) fn open_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if matches!(
+      self.app.screen,
+      Screen::Profile | Screen::Playing | Screen::Splash
+    ) || self.app.hint_menu_open()
+      || matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed)
+    {
+      return;
+    }
     if self.profile_form.is_none() {
       self.profile_form = Some(ProfileFormState::new(window, cx));
     }

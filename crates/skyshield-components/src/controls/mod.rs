@@ -1,5 +1,6 @@
 // Reusable controlled controls. Frontends own values, entities, callbacks and
 // persistence; these modules only render styled elements.
+pub mod bottom_nav;
 pub mod button;
 pub mod checkbox;
 pub mod choice_card;

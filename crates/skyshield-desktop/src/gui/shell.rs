@@ -1,5 +1,3 @@
-use gpui_kit::component::{Icon, IconName};
-
 use super::*;
 
 impl SkyShieldApp {
@@ -32,12 +30,43 @@ impl SkyShieldApp {
 
     if self.feedback.is_none()
       && !self.app.hint_menu_open()
-      && !matches!(self.app.screen, Screen::Splash)
+      && !matches!(self.app.screen, Screen::Splash | Screen::Playing)
     {
+      let has_profile = self.app.profile.is_some();
+      let icon_color = if has_profile {
+        palette.accent
+      } else {
+        palette.muted
+      };
+      let border_color = if has_profile {
+        border_strong(palette.accent)
+      } else {
+        border_subtle(palette.muted)
+      };
       actions = actions.child(
-        title_pill("settings-btn")
-          .child(Icon::new(IconName::Settings).size(px(16.0)))
-          .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
+        title_pill("profile-btn")
+          .debug_selector(|| "profile-btn".into())
+          .relative()
+          .border_color(rgba(border_color))
+          .aria_label(t!("profile.title").to_string())
+          .child(
+            gpui::svg()
+              .data(skyshield_components::controls::button::PROFILE_ICON)
+              .size(px(15.0))
+              .flex_shrink_0()
+              .text_color(rgb(icon_color)),
+          )
+          .children(has_profile.then(|| {
+            div()
+              .debug_selector(|| "profile-dot".into())
+              .absolute()
+              .top(px(3.0))
+              .right(px(4.0))
+              .size(px(6.0))
+              .rounded_full()
+              .bg(rgb(palette.win))
+          }))
+          .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx))),
       );
     }
 

@@ -1,6 +1,6 @@
 use super::*;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
-use skyshield_components::controls::button::{ActionButtonStyle, action_button};
+use skyshield_components::controls::button::profile_button;
 use skyshield_components::gui_theme::{MissionIcon, mission_icon};
 use skyshield_core::game::mission::MissionConfig;
 use std::time::Duration;
@@ -20,23 +20,26 @@ impl MobileSkyShield {
     };
     let reveal = |index| intro.map_or((1.0, 1.0), |transition| transition.splash_reveal(index));
     let (_, footer_opacity) = reveal(3);
-    let gear = div()
-      .id("home-settings")
+    let profile_btn = div()
       .opacity(reveal(0).1)
       .absolute()
       .top_0()
       .right_0()
-      .size(px(44.0))
-      .flex()
-      .items_center()
-      .justify_center()
-      .border_1()
-      .border_color(rgba(border_strong(palette.accent)))
-      .rounded(px(12.0))
-      .cursor_pointer()
-      .hover(|s| s.border_color(rgb(palette.accent)))
-      .children(mission_icon(MissionIcon::Settings, 26.0, palette))
-      .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
+      .child(
+        profile_button(
+          "home-profile",
+          t!("profile.title").to_string(),
+          self.app.profile.is_some(),
+          palette,
+        )
+        .debug_selector(|| "home-profile".into())
+        .on_click(cx.listener(|this, _, window, cx| {
+          if matches!(this.app.screen, Screen::Splash) {
+            this.finish_transition(cx);
+          }
+          this.open_profile(window, cx);
+        })),
+      );
 
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
     let city_elapsed = (!reduced_motion).then(|| {
@@ -72,7 +75,7 @@ impl MobileSkyShield {
           )
           .child(mission_assets::brand(palette, false)),
       )
-      .child(gear);
+      .child(profile_btn);
     let mut cards = div()
       .w_full()
       .grid()
@@ -182,10 +185,6 @@ impl MobileSkyShield {
       );
     }
 
-    let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
-      action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
-    };
-
     let today = skyshield_core::game::daily::utc_day_now();
     let daily_level = skyshield_core::game::daily::daily_level(today);
     let daily_done = self.app.daily_record_today().is_some();
@@ -212,40 +211,59 @@ impl MobileSkyShield {
     };
     let daily_card = div()
       .opacity(footer_opacity)
+      .debug_selector(|| "home-daily".into())
       .id("mobile-daily")
-      .w_full()
-      .min_h(px(58.0))
-      .px(px(14.0))
-      .py(px(10.0))
-      .rounded(px(14.0))
+      .min_w_0()
+      .min_h(px(40.0))
+      .px(px(10.0))
+      .py(px(4.0))
+      .rounded(px(12.0))
       .border_1()
       .border_color(rgba(border_strong(daily_accent)))
       .bg(rgba(accent_soft(daily_accent)))
       .hover(|s| s.border_color(rgb(daily_accent)))
       .flex()
       .items_center()
-      .justify_between()
-      .gap(px(12.0))
+      .gap(px(8.0))
       .child(
         div()
+          .size(px(24.0))
+          .flex_none()
+          .rounded(px(7.0))
+          .bg(rgba(accent_soft(daily_accent)))
+          .flex()
+          .items_center()
+          .justify_center()
+          .text_color(rgb(daily_accent))
+          .text_size(px(13.0))
+          .child("★"),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
           .flex()
           .flex_col()
-          .gap(px(2.0))
           .child(
             div()
               .font_weight(FontWeight::BOLD)
-              .text_size(px(16.0))
+              .text_size(px(12.0))
+              .line_height(px(14.0))
               .text_color(rgb(palette.foreground))
+              .truncate()
               .child(t!("daily.title").to_string()),
           )
           .child(
             div()
-              .text_size(px(13.0))
-              .text_color(rgb(palette.muted))
+              .text_size(px(10.0))
+              .line_height(px(12.0))
+              .font_weight(FontWeight::SEMIBOLD)
+              .text_color(rgb(daily_accent))
+              .truncate()
               .child(daily_meta),
           ),
       )
-      .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
       .on_click(cx.listener(|this, _, _, cx| {
         if matches!(this.app.screen, Screen::Splash) {
           this.finish_transition(cx);
@@ -253,84 +271,91 @@ impl MobileSkyShield {
         this.start_daily(cx);
       }));
 
+    let (_, custom_opacity) = reveal(4);
+    let custom_card = div()
+      .opacity(custom_opacity)
+      .debug_selector(|| "home-card-4".into())
+      .id("mobile-custom-card")
+      .min_w_0()
+      .min_h(px(40.0))
+      .px(px(10.0))
+      .py(px(4.0))
+      .rounded(px(12.0))
+      .border_1()
+      .border_dashed()
+      .border_color(rgba(border_strong(palette.accent)))
+      .bg(rgb(palette.surface_elevated))
+      .hover(|s| s.border_color(rgb(palette.accent)))
+      .flex()
+      .items_center()
+      .gap(px(8.0))
+      .cursor_pointer()
+      .child(
+        div()
+          .size(px(24.0))
+          .flex_none()
+          .rounded(px(7.0))
+          .bg(rgba(accent_soft(palette.accent)))
+          .flex()
+          .items_center()
+          .justify_center()
+          .children(mission_icon(MissionIcon::Sliders, 15.0, palette)),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
+          .flex()
+          .flex_col()
+          .child(
+            div()
+              .font_weight(FontWeight::BOLD)
+              .text_size(px(12.0))
+              .line_height(px(14.0))
+              .text_color(rgb(palette.foreground))
+              .truncate()
+              .child(t!("custom.title").to_string()),
+          )
+          .child(
+            div()
+              .text_size(px(10.0))
+              .line_height(px(12.0))
+              .text_color(rgb(palette.muted))
+              .truncate()
+              .child(t!("menu.custom_desc").to_string()),
+          ),
+      )
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
+      .on_click(cx.listener(|this, _, window, cx| {
+        if matches!(this.app.screen, Screen::Splash) {
+          this.finish_transition(cx);
+        }
+        if let Some(target) = this.app.custom_setup_target() {
+          if let Screen::CustomSetup(config) = target {
+            this.movement_picker = Self::movement_picker(config, window, cx);
+            this.time_slider =
+              Self::time_slider(config.time_limit.map_or(0, |limit| limit.as_secs()), cx);
+          }
+          this.begin_transition(target, cx);
+        }
+      }));
+
+    let quick_row = div()
+      .w_full()
+      .grid()
+      .grid_cols(2)
+      .gap(px(if wide { 12.0 } else { 10.0 }))
+      .child(daily_card)
+      .child(custom_card);
+
     let content = div()
       .w_full()
       .flex()
       .flex_col()
-      .gap(px(12.0))
+      .gap(px(if wide { 12.0 } else { 8.0 }))
       .child(brand)
-      .child(daily_card)
+      .child(quick_row)
       .child(cards);
-    let content = content.child(
-      div()
-        .opacity(footer_opacity)
-        .flex_none()
-        .debug_selector(|| "home-footer".into())
-        .grid()
-        .grid_cols(2)
-        .gap(px(12.0))
-        .child(
-          footer_button(
-            "mobile-custom",
-            t!("custom.title").to_string(),
-            mission_icon(MissionIcon::Sliders, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(cx);
-            }
-            if let Some(target) = this.app.custom_setup_target() {
-              if let Screen::CustomSetup(config) = target {
-                this.movement_picker = Self::movement_picker(config, window, cx);
-                this.time_slider =
-                  Self::time_slider(config.time_limit.map_or(0, |limit| limit.as_secs()), cx);
-              }
-              this.begin_transition(target, cx);
-            }
-          })),
-        )
-        .child(
-          footer_button(
-            "mobile-stats",
-            t!("achievements.title").to_string(),
-            mission_icon(MissionIcon::Trophy, 24.0, palette),
-          )
-          .on_click(cx.listener(|this, _, _, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(cx);
-            }
-            this.begin_transition(Screen::Stats, cx);
-          })),
-        )
-        .child(
-          footer_button(
-            "mobile-profile",
-            t!("profile.title").to_string(),
-            mission_icon(MissionIcon::Patrol, 24.0, palette),
-          )
-          .debug_selector(|| "home-profile".into())
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(cx);
-            }
-            this.open_profile(window, cx);
-          })),
-        )
-        .child(
-          footer_button(
-            "mobile-leaderboard",
-            t!("leaderboard.title").to_string(),
-            mission_icon(MissionIcon::Stats, 24.0, palette),
-          )
-          .debug_selector(|| "home-leaderboard".into())
-          .on_click(cx.listener(|this, _, _, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(cx);
-            }
-            this.open_leaderboard(cx);
-          })),
-        ),
-    );
 
     let content = content.flex_none();
     let content = if wide {
@@ -355,45 +380,15 @@ impl MobileSkyShield {
       .pt(px(mission_assets::MENU_TOP))
       .pb(px(16.0))
       .child(content);
-    let content = div()
-      .flex_1()
-      .min_h_0()
-      .w_full()
-      .flex()
-      .flex_col()
-      .child(
-        div()
-          .relative()
-          .flex_1()
-          .min_h_0()
-          .w_full()
-          .child(scroll)
-          .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Always)),
-      )
-      .child(
-        div()
-          .debug_selector(|| "home-links-footer".into())
-          .opacity(footer_opacity)
-          .flex_none()
-          .w_full()
-          .flex()
-          .justify_center()
-          .px(px(12.0))
-          .pb(px(8.0))
-          .child(
-            div()
-              .w_full()
-              .max_w(px(if wide {
-                mission_assets::WIDE_CONTENT_WIDTH
-              } else {
-                398.0
-              }))
-              .child(skyshield_components::corner_links::home_links(
-                palette,
-                cx.listener(|this, _, window, cx| this.open_feedback(window, cx)),
-              )),
-          ),
-      );
+    let content = div().flex_1().min_h_0().w_full().flex().flex_col().child(
+      div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .child(scroll)
+        .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Always)),
+    );
     let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => content.into_any_element(),
