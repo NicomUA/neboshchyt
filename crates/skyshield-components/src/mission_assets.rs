@@ -80,6 +80,23 @@ fn sprite(cache: &Sprite, bytes: &[u8]) -> Option<Img> {
     .map(|image| img(image.clone()).size(px(TARGET_SIZE)))
 }
 
+pub fn target_png_bytes(
+  damage: Option<usize>,
+  model: usize,
+  active: bool,
+) -> Option<&'static [u8]> {
+  let model = model.min(ACTIVE.len() - 1);
+  if let Some(index) = damage
+    && let Some(bytes) = DAMAGE.get(index)
+  {
+    Some(bytes)
+  } else if active {
+    Some(ACTIVE[model])
+  } else {
+    Some(DIM[model])
+  }
+}
+
 pub fn target(damage: Option<usize>, model: usize, active: bool) -> Option<Img> {
   static DAMAGED: [Sprite; DAMAGE.len()] = [const { OnceLock::new() }; DAMAGE.len()];
   static ACTIVE_FRAMES: [Sprite; ACTIVE.len()] = [const { OnceLock::new() }; ACTIVE.len()];

@@ -15,6 +15,12 @@ fn brand_font() -> Result<&'static FontArc, String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareTarget {
+  pub damage: Option<usize>,
+  pub model: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShareCardData<'a> {
   pub title: &'a str,
   pub status_label: &'a str,
@@ -27,7 +33,7 @@ pub struct ShareCardData<'a> {
   pub total: usize,
   pub attempts: usize,
   pub elapsed_secs: u64,
-  pub dot_rows: &'a [Vec<skyshield_core::game::mission::ShareDot>],
+  pub targets: &'a [ShareTarget],
 }
 
 pub const SHARE_CARD_WIDTH: u32 = 1080;
@@ -263,6 +269,61 @@ fn draw_text_centered(
   );
 }
 
+fn blit_png_nearest(img: &mut RgbaImage, bytes: &[u8], dst_x: i32, dst_y: i32, dst_size: i32) {
+  if dst_size <= 0 {
+    return;
+  }
+  let Ok(src) = image::load_from_memory(bytes) else {
+    return;
+  };
+  let rgba = src.to_rgba8();
+  let sw = rgba.width();
+  let sh = rgba.height();
+  if sw == 0 || sh == 0 {
+    return;
+  }
+  let dst = dst_size as u32;
+  for dy in 0..dst {
+    let sy = (dy * sh) / dst;
+    for dx in 0..dst {
+      let sx = (dx * sw) / dst;
+      let px = *rgba.get_pixel(sx, sy);
+      if px[3] > 0 {
+        blend_pixel(img, dst_x + dx as i32, dst_y + dy as i32, px);
+      }
+    }
+  }
+}
+
+fn sprite_grid_layout(
+  count: usize,
+  avail_w: i32,
+  avail_h: i32,
+  gap: i32,
+  max_size: i32,
+) -> (usize, usize, i32) {
+  if count == 0 || avail_w <= 0 || avail_h <= 0 {
+    return (1, 0, 0);
+  }
+  let mut best = (1usize, count, 1i32);
+  let mut best_remainder_penalty = usize::MAX;
+  for cols in 1..=count {
+    let rows = count.div_ceil(cols);
+    let cell_w = (avail_w - (cols as i32 - 1) * gap) / cols as i32;
+    let cell_h = (avail_h - (rows as i32 - 1) * gap) / rows as i32;
+    let size = cell_w.min(cell_h).min(max_size);
+    if size <= 0 {
+      continue;
+    }
+    let empty_slots = rows * cols - count;
+    if size > best.2 || (size == best.2 && empty_slots < best_remainder_penalty) {
+      best = (cols, rows, size);
+      best_remainder_penalty = empty_slots;
+    }
+  }
+  best
+}
+
 pub fn render_share_card_png(
   data: &ShareCardData<'_>,
   palette: crate::gui_theme::GuiPalette,
@@ -360,47 +421,30 @@ pub fn render_share_card_png(
   let div1_y = badge_y + badge_h + 36;
   fill_rect(&mut img, content_x, div1_y, content_w, 2, border_subtle);
 
-  // Center hero: spoiler-free colored proximity dots per target (fallback to progress pips)
+  // Center hero: target sprites (destroyed and not yet destroyed), matching result screen
   let hero_area_y = div1_y + 24;
   let hero_area_h = 332;
-  if !data.dot_rows.is_empty() {
-    use skyshield_core::game::mission::ShareDot;
-    let max_rows = 12usize;
-    let visible_rows = &data.dot_rows[..data.dot_rows.len().min(max_rows)];
-    let row_count = visible_rows.len();
-    let max_cols = visible_rows
-      .iter()
-      .map(Vec::len)
-      .max()
-      .unwrap_or(1)
-      .clamp(1, 24);
-    let avail_w = (content_w - 32) as f32;
-    let avail_h = hero_area_h as f32;
-    let cell_w = avail_w / max_cols as f32;
-    let cell_h = avail_h / row_count as f32;
-    let step = cell_w.min(cell_h).clamp(16.0, 56.0);
-    let dot_r = (step * 0.36).round().clamp(5.0, 20.0) as i32;
-    let step_i = step.round().max(12.0) as i32;
-    let block_h = (row_count as i32 - 1) * step_i + dot_r * 2;
-    let start_y = hero_area_y + (hero_area_h - block_h) / 2 + dot_r;
+  if !data.targets.is_empty() {
+    let count = data.targets.len();
+    let gap = if count > 24 { 10 } else { 16 };
+    let max_size = 112;
+    let avail_w = content_w - 32;
+    let (cols, rows, sprite_size) = sprite_grid_layout(count, avail_w, hero_area_h, gap, max_size);
+    let total_h = rows as i32 * sprite_size + (rows.saturating_sub(1)) as i32 * gap;
+    let start_y = hero_area_y + (hero_area_h - total_h) / 2;
 
-    for (row_idx, row) in visible_rows.iter().enumerate() {
-      let cols = row.len().min(24);
-      if cols == 0 {
-        continue;
-      }
-      let row_w = (cols as i32 - 1) * step_i + dot_r * 2;
-      let start_x = (w - row_w) / 2 + dot_r;
-      let cy = start_y + row_idx as i32 * step_i;
-      for (col_idx, dot) in row.iter().take(cols).enumerate() {
-        let cx = start_x + col_idx as i32 * step_i;
-        let hex = match dot {
-          ShareDot::Hit => palette.win,
-          ShareDot::Hot => palette.hot,
-          ShareDot::Warm => palette.warm,
-          ShareDot::Cold => palette.cold,
-        };
-        fill_circle(&mut img, cx, cy, dot_r, rgb_to_rgba(hex, 255));
+    for (row_idx, row) in data.targets.chunks(cols).enumerate() {
+      let row_count = row.len();
+      let row_w = row_count as i32 * sprite_size + (row_count.saturating_sub(1)) as i32 * gap;
+      let start_x = (w - row_w) / 2;
+      let dst_y = start_y + row_idx as i32 * (sprite_size + gap);
+      for (col_idx, target) in row.iter().enumerate() {
+        let dst_x = start_x + col_idx as i32 * (sprite_size + gap);
+        if let Some(bytes) =
+          crate::mission_assets::target_png_bytes(target.damage, target.model, false)
+        {
+          blit_png_nearest(&mut img, bytes, dst_x, dst_y, sprite_size);
+        }
       }
     }
   } else {
@@ -570,7 +614,7 @@ mod tests {
       total,
       attempts,
       elapsed_secs,
-      dot_rows: &[],
+      targets: &[],
     }
   }
 
@@ -617,7 +661,7 @@ mod tests {
       total: 0,
       attempts: 0,
       elapsed_secs: 0,
-      dot_rows: &[],
+      targets: &[],
     };
     let data_long = sample_data(
       "Very Long Mission Title That Exceeds Normal Expectations And Should Not Panic",
@@ -672,17 +716,39 @@ mod tests {
   }
 
   #[test]
-  fn renders_distinct_png_when_dot_rows_differ() {
-    use skyshield_core::game::mission::ShareDot;
-    let rows_a = [vec![ShareDot::Cold, ShareDot::Warm, ShareDot::Hit]];
-    let rows_b = [vec![ShareDot::Warm, ShareDot::Hit]];
-    let mut data_a = sample_data("SKY SHIELD · EASY", "DOTS1", true, 1, 1, 3, 20);
-    let mut data_b = sample_data("SKY SHIELD · EASY", "DOTS1", true, 1, 1, 3, 20);
-    data_a.dot_rows = &rows_a;
-    data_b.dot_rows = &rows_b;
+  fn renders_distinct_png_for_hit_and_unhit_targets() {
+    let hit = [ShareTarget {
+      damage: Some(0),
+      model: 0,
+    }];
+    let unhit = [ShareTarget {
+      damage: None,
+      model: 0,
+    }];
+    let mut data_hit = sample_data("SKY SHIELD · EASY", "SPR1", true, 1, 1, 3, 20);
+    let mut data_unhit = sample_data("SKY SHIELD · EASY", "SPR1", true, 1, 1, 3, 20);
+    data_hit.targets = &hit;
+    data_unhit.targets = &unhit;
     let palette = GuiPalette::new(true);
-    let bytes_a = render_share_card_png(&data_a, palette).expect("png bytes a");
-    let bytes_b = render_share_card_png(&data_b, palette).expect("png bytes b");
-    assert_ne!(bytes_a, bytes_b);
+    let bytes_hit = render_share_card_png(&data_hit, palette).expect("png bytes hit");
+    let bytes_unhit = render_share_card_png(&data_unhit, palette).expect("png bytes unhit");
+    assert_ne!(bytes_hit, bytes_unhit);
+  }
+
+  #[test]
+  fn renders_forty_eight_target_sprites_without_panicking() {
+    let targets: Vec<ShareTarget> = (0..48)
+      .map(|i| ShareTarget {
+        damage: if i < 20 { Some(i) } else { None },
+        model: i % 3,
+      })
+      .collect();
+    let mut data = sample_data("SKY SHIELD · CUSTOM", "MAX48", false, 20, 48, 30, 120);
+    data.targets = &targets;
+    let palette = GuiPalette::new(true);
+    let bytes = render_share_card_png(&data, palette).expect("png bytes 48 targets");
+    let img = image::load_from_memory(&bytes).expect("decode png 48 targets");
+    assert_eq!(img.width(), SHARE_CARD_WIDTH);
+    assert_eq!(img.height(), SHARE_CARD_HEIGHT);
   }
 }

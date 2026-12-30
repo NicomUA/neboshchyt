@@ -72,7 +72,13 @@ impl MobileSkyShield {
     let share_total = mission.config().target_count;
     let share_attempts = mission.attempts_spent();
     let share_elapsed_secs = elapsed.as_secs();
-    let share_dot_rows = mission.share_dot_rows();
+    let share_targets: Vec<skyshield_components::screens::share_card::ShareTarget> = mission
+      .damage_ids()
+      .zip(mission.target_models())
+      .map(
+        |(damage, model)| skyshield_components::screens::share_card::ShareTarget { damage, model },
+      )
+      .collect();
     let share =
       skyshield_components::screens::result::share_button("m-share-report-btn", palette, copied)
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -88,7 +94,7 @@ impl MobileSkyShield {
             total: share_total,
             attempts: share_attempts,
             elapsed_secs: share_elapsed_secs,
-            dot_rows: &share_dot_rows,
+            targets: &share_targets,
           };
           let shared = if let Ok(png_bytes) =
             skyshield_components::screens::share_card::render_share_card_png(&card_data, palette)
