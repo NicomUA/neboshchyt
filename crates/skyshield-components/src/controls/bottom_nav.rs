@@ -80,7 +80,15 @@ pub struct BottomNav {
   wide: bool,
   palette: GuiPalette,
   reduced_motion: bool,
+  id_scope: &'static str,
   on_select: NavSelectHandler,
+}
+
+impl BottomNav {
+  pub fn id_scope(mut self, scope: &'static str) -> Self {
+    self.id_scope = scope;
+    self
+  }
 }
 
 pub fn bottom_nav(
@@ -95,6 +103,7 @@ pub fn bottom_nav(
     wide,
     palette,
     reduced_motion,
+    id_scope: "",
     on_select: Rc::new(on_select),
   }
 }
@@ -106,9 +115,17 @@ impl RenderOnce for BottomNav {
     let palette = self.palette;
     let wide = self.wide;
     let active = self.active;
+    let id_scope = self.id_scope;
     let on_select = self.on_select;
+    let scoped_id = |base: &'static str| -> ElementId {
+      if id_scope.is_empty() {
+        ElementId::from(base)
+      } else {
+        ElementId::from((ElementId::from(base), id_scope))
+      }
+    };
 
-    let fade_state = window.use_keyed_state(ElementId::from("bottom-nav-fade"), cx, |_, _| {
+    let fade_state = window.use_keyed_state(scoped_id("bottom-nav-fade"), cx, |_, _| {
       NavFadeState {
         active,
         started: now - SWITCH_DURATION,
@@ -134,7 +151,7 @@ impl RenderOnce for BottomNav {
 
     let count = NavTab::ALL.len() as f32;
     let target_pos = active.map_or(0.0, |tab| tab.index() as f32);
-    let slide_state = window.use_keyed_state(ElementId::from("bottom-nav-slide"), cx, |_, _| {
+    let slide_state = window.use_keyed_state(scoped_id("bottom-nav-slide"), cx, |_, _| {
       SwitchMotion {
         target: target_pos,
         from: target_pos,
@@ -178,7 +195,7 @@ impl RenderOnce for BottomNav {
         .text_color(rgb(fg_color));
 
       let item = div()
-        .id(selector)
+        .id(scoped_id(selector))
         .debug_selector(move || selector.into())
         .relative()
         .cursor_pointer()
@@ -249,7 +266,7 @@ impl RenderOnce for BottomNav {
     }
 
     let outer = div()
-      .id("bottom-nav")
+      .id(scoped_id("bottom-nav"))
       .debug_selector(|| "bottom-nav".into())
       .flex_none()
       .w_full()

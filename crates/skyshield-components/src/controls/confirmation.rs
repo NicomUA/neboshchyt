@@ -10,6 +10,16 @@ pub fn confirmation_modal(
   title: String,
   actions: AnyElement,
 ) -> Stateful<Div> {
+  confirmation_modal_with_body(id, palette, title, None, actions)
+}
+
+pub fn confirmation_modal_with_body(
+  id: impl Into<ElementId>,
+  palette: GuiPalette,
+  title: String,
+  body: Option<String>,
+  actions: AnyElement,
+) -> Stateful<Div> {
   div()
     .id(id)
     .occlude()
@@ -37,6 +47,9 @@ pub fn confirmation_modal(
         .gap(px(10.0))
         .text_color(rgb(palette.foreground))
         .child(div().font_weight(FontWeight::BOLD).child(title))
+        .children(
+          body.map(|text| div().text_sm().text_color(rgb(palette.muted)).child(text)),
+        )
         .child(actions),
     )
 }

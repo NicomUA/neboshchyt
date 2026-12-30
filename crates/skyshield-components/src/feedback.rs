@@ -549,7 +549,29 @@ fn feedback_action(
   filled: bool,
   cx: &App,
 ) -> Button {
-  let button = back_button(id, label, palette, BackButtonVariant::Text, cx);
+  let surface = rgb(palette.surface).into();
+  let button = Button::new(id)
+    .cursor_pointer()
+    .custom(
+      ButtonCustomVariant::new(cx)
+        .color(surface)
+        .foreground(rgb(palette.foreground).into())
+        .hover(surface)
+        .active(surface),
+    )
+    .min_w(px(44.0))
+    .min_h(px(44.0))
+    .px(px(14.0))
+    .py(px(8.0))
+    .rounded(px(8.0))
+    .border_1()
+    .border_color(rgba(crate::gui_theme::border_subtle(palette.muted)))
+    .bg(rgb(palette.surface))
+    .text_xs()
+    .font_weight(gpui::FontWeight::BOLD)
+    .text_color(rgb(palette.foreground))
+    .accessibility_label(label.clone())
+    .child(label);
   if filled {
     button
       .custom(

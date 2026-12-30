@@ -4,12 +4,11 @@ use gpui::{
   StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use gpui_kit::Img;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BackButtonVariant {
   Icon,
-  Text,
 }
 
 pub fn back_button(
@@ -17,7 +16,7 @@ pub fn back_button(
   label: String,
   palette: GuiPalette,
   variant: BackButtonVariant,
-  cx: &App,
+  _cx: &App,
 ) -> Button {
   match variant {
     BackButtonVariant::Icon => Button::new(id)
@@ -35,31 +34,6 @@ pub fn back_button(
         || div().child("←").into_any_element(),
         IntoElement::into_any_element,
       )),
-    BackButtonVariant::Text => {
-      let surface = rgb(palette.surface).into();
-      Button::new(id)
-        .cursor_pointer()
-        .custom(
-          ButtonCustomVariant::new(cx)
-            .color(surface)
-            .foreground(rgb(palette.foreground).into())
-            .hover(surface)
-            .active(surface),
-        )
-        .min_w(px(44.0))
-        .min_h(px(44.0))
-        .px(px(14.0))
-        .py(px(8.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .bg(rgb(palette.surface))
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(palette.foreground))
-        .accessibility_label(label.clone())
-        .child(label)
-    }
   }
 }
 
