@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 mod achievements;
+mod custom_setup;
 mod leaderboard;
 mod menu;
 mod modals;
