@@ -88,7 +88,6 @@ pub fn content(
     .flex_col()
     .gap(px(12.0))
     .min_w(px(0.0))
-    .when(wide, |column| column.flex_1())
     .child(
       div()
         .flex()
@@ -171,24 +170,6 @@ pub fn content(
           }),
         ),
     );
-  let achievements = div()
-    .debug_selector(|| "stats-right-column".to_string())
-    .flex()
-    .flex_col()
-    .gap(px(12.0))
-    .min_w(px(0.0))
-    .when(wide, |column| column.flex_1())
-    .when(!wide, |column| {
-      column.child(
-        div()
-          .debug_selector(|| "stats-achievements-heading".to_string())
-          .font_family("Neboshchyt Pixel")
-          .text_size(px(23.0))
-          .child(t!("achievements.title").to_string()),
-      )
-    })
-    .child(crate::achievements::grid(&app.achievements, palette));
-
   panel_column()
     .when(wide, |column| {
       column.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
@@ -201,14 +182,7 @@ pub fn content(
         .child(heading.flex_1().min_w(px(0.0)))
         .child(reset),
     )
-    .child(
-      div()
-        .flex()
-        .when(!wide, |columns| columns.flex_col())
-        .gap(px(mission_assets::WIDE_GAP))
-        .child(stats)
-        .child(achievements),
-    )
+    .child(stats)
 }
 
 fn stat_panel(palette: GuiPalette) -> gpui::Div {
@@ -262,14 +236,9 @@ mod tests {
   }
 
   #[gpui::test]
-  fn achievements_heading_is_shown_only_in_stacked_layout(cx: &mut TestAppContext) {
+  fn stats_do_not_render_achievements(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    for (width, height, wide) in [
-      (719.0, 500.0, false),
-      (720.0, 399.0, false),
-      (720.0, 400.0, true),
-      (1000.0, 700.0, true),
-    ] {
+    for (width, height) in [(719.0, 500.0), (1000.0, 700.0)] {
       let window = cx.open_window(size(px(width), px(height)), |_, _| {
         Fixture(
           (width, height),
@@ -280,22 +249,14 @@ mod tests {
       visual.update(|window, cx| {
         let _ = window.draw(cx);
       });
-      assert_eq!(
-        visual.debug_bounds("stats-achievements-heading").is_none(),
-        wide
+      assert!(visual.debug_bounds("stats-left-column").is_some());
+      assert!(visual.debug_bounds("stats-right-column").is_none());
+      assert!(visual.debug_bounds("stats-achievements-heading").is_none());
+      assert!(
+        visual
+          .debug_bounds("achievement-cell-first_contact")
+          .is_none()
       );
-      let first = visual
-        .debug_bounds("achievement-cell-first_contact")
-        .unwrap();
-      let second = visual
-        .debug_bounds("achievement-cell-missions_completed_5")
-        .unwrap();
-      let text = visual
-        .debug_bounds("achievement-text-missions_completed_5")
-        .unwrap();
-      assert_eq!(first.top(), second.top());
-      assert!(first.right() <= second.left());
-      assert!(text.top() >= second.top() && text.bottom() <= second.bottom());
     }
   }
 }

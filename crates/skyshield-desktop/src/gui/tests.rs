@@ -265,7 +265,14 @@ fn last_achievement_clears_version_badge_at_scroll_bottom_isolated(cx: &mut Test
   for locale in ["en", "uk", "fr", "es", "pl"] {
     rust_i18n::set_locale(locale);
     let window = cx.open_window(size(px(393.0), px(500.0)), |window, cx| {
-      build(AppState::with_paths(Screen::Stats, None, None), window, cx)
+      let mut view = build(
+        AppState::with_paths(Screen::Profile, None, None),
+        window,
+        cx,
+      );
+      view.profile_form =
+        Some(skyshield_components::screens::profile::ProfileFormState::new(window, cx));
+      view
     });
     let mut visual = VisualTestContext::from_window(*window, cx);
     draw(&mut visual);

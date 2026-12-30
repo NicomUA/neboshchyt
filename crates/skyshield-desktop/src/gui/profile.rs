@@ -238,6 +238,7 @@ impl SkyShieldApp {
       .pb(px(60.0))
       .child(content(
         self.app.profile.as_ref(),
+        &self.app.achievements,
         form,
         next_rank,
         available,
