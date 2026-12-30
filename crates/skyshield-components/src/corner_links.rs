@@ -41,8 +41,6 @@ pub fn links_strip(
         .w_full()
         .max_w(px(max_width))
         .pt(px(2.0))
-        .border_t_1()
-        .border_color(rgba(border_subtle(palette.muted)))
         .child(home_links(palette, on_feedback)),
     )
   } else {
