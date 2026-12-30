@@ -976,6 +976,7 @@ impl Render for SkyShieldApp {
           active_tab,
           wide,
           palette,
+          self.app.settings.reduced_motion,
           move |tab, window, cx| {
             view.update(cx, |this, cx| {
               if let Some(screen) = &this.feedback {
