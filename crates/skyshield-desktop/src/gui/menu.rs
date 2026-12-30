@@ -161,84 +161,6 @@ impl SkyShieldApp {
       );
     }
 
-    let (custom_stripe, custom_opacity) = reveal(4);
-    let custom_card = div()
-      .relative()
-      .h(px(mission_assets::MENU_CARD_MAX_HEIGHT))
-      .flex_none();
-    let custom_card = if wide {
-      custom_card.col_span(2)
-    } else {
-      custom_card
-    };
-    let custom_card = custom_card
-      .child(
-        div()
-          .opacity(custom_opacity)
-          .id("menu-custom-card")
-          .relative()
-          .h_full()
-          .px(px(12.0))
-          .py(px(8.0))
-          .rounded(px(14.0))
-          .border_1()
-          .border_dashed()
-          .border_color(rgba(border_strong(palette.accent)))
-          .bg(rgb(palette.surface_elevated))
-          .hover(|s| s.border_color(rgb(palette.accent)))
-          .flex()
-          .items_center()
-          .gap(px(12.0))
-          .cursor_pointer()
-          .child(
-            div()
-              .absolute()
-              .left_0()
-              .top_0()
-              .bottom_0()
-              .w(px(6.0))
-              .rounded(px(14.0))
-              .bg(rgb(palette.accent)),
-          )
-          .children(mission_icon(MissionIcon::Sliders, 44.0, palette))
-          .child(
-            div()
-              .flex_1()
-              .min_w_0()
-              .text_size(px(15.0))
-              .text_color(rgb(palette.muted))
-              .child(
-                div()
-                  .font_weight(FontWeight::BOLD)
-                  .text_size(px(18.0))
-                  .text_color(rgb(palette.foreground))
-                  .child(t!("custom.title").to_string()),
-              )
-              .child(t!("menu.custom_desc").to_string()),
-          )
-          .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
-          .on_click(cx.listener(|this, _, window, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(window, cx);
-            }
-            if let Some(target) = this.app.custom_setup_target() {
-              this.begin_transition(target, window, cx);
-            }
-          })),
-      )
-      .children((custom_stripe > 0.0 && custom_opacity < 1.0).then(|| {
-        div()
-          .absolute()
-          .left_0()
-          .top_0()
-          .bottom_0()
-          .w(px(6.0))
-          .rounded(px(14.0))
-          .bg(rgb(palette.accent))
-          .opacity(custom_stripe * (1.0 - custom_opacity))
-      }));
-    cards = cards.child(custom_card);
-
     let today = skyshield_core::game::daily::utc_day_now();
     let daily_level = skyshield_core::game::daily::daily_level(today);
     let daily_done = self.app.daily_record_today().is_some();
@@ -266,10 +188,10 @@ impl SkyShieldApp {
     let daily_card = div()
       .opacity(footer_opacity)
       .id("menu-daily")
-      .w_full()
-      .min_h(px(44.0))
-      .px(px(12.0))
-      .py(px(8.0))
+      .min_w_0()
+      .min_h(px(48.0))
+      .px(px(10.0))
+      .py(px(7.0))
       .rounded(px(12.0))
       .border_1()
       .border_color(rgba(border_strong(daily_accent)))
@@ -277,53 +199,46 @@ impl SkyShieldApp {
       .hover(|s| s.border_color(rgb(daily_accent)))
       .flex()
       .items_center()
-      .justify_between()
-      .gap(px(10.0))
+      .gap(px(8.0))
       .cursor_pointer()
       .child(
         div()
+          .size(px(28.0))
+          .flex_none()
+          .rounded(px(8.0))
+          .bg(rgba(accent_soft(daily_accent)))
           .flex()
           .items_center()
-          .gap(px(9.0))
-          .min_w_0()
-          .child(
-            div()
-              .size(px(28.0))
-              .flex_none()
-              .rounded(px(8.0))
-              .bg(rgba(accent_soft(daily_accent)))
-              .flex()
-              .items_center()
-              .justify_center()
-              .text_color(rgb(daily_accent))
-              .text_size(px(14.0))
-              .child("★"),
-          )
-          .child(
-            div()
-              .font_weight(FontWeight::BOLD)
-              .text_size(px(14.0))
-              .text_color(rgb(palette.foreground))
-              .truncate()
-              .child(t!("daily.title").to_string()),
-          ),
+          .justify_center()
+          .text_color(rgb(daily_accent))
+          .text_size(px(14.0))
+          .child("★"),
       )
       .child(
         div()
+          .flex_1()
+          .min_w_0()
           .flex()
-          .items_center()
-          .gap(px(6.0))
-          .flex_none()
+          .flex_col()
+          .gap(px(1.0))
           .child(
             div()
-              .text_size(px(12.0))
+              .font_weight(FontWeight::BOLD)
+              .text_size(px(13.0))
+              .text_color(rgb(palette.foreground))
+              .truncate()
+              .child(t!("daily.title").to_string()),
+          )
+          .child(
+            div()
+              .text_size(px(11.0))
               .font_weight(FontWeight::SEMIBOLD)
               .text_color(rgb(daily_accent))
-              .whitespace_nowrap()
+              .truncate()
               .child(daily_meta),
-          )
-          .children(mission_icon(MissionIcon::ChevronRight, 16.0, palette)),
+          ),
       )
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
       .on_click(cx.listener(|this, _, window, cx| {
         if matches!(this.app.screen, Screen::Splash) {
           this.finish_transition(window, cx);
@@ -331,13 +246,83 @@ impl SkyShieldApp {
         this.start_daily(window, cx);
       }));
 
+    let (_, custom_opacity) = reveal(4);
+    let custom_card = div()
+      .opacity(custom_opacity)
+      .id("menu-custom-card")
+      .min_w_0()
+      .min_h(px(48.0))
+      .px(px(10.0))
+      .py(px(7.0))
+      .rounded(px(12.0))
+      .border_1()
+      .border_dashed()
+      .border_color(rgba(border_strong(palette.accent)))
+      .bg(rgb(palette.surface_elevated))
+      .hover(|s| s.border_color(rgb(palette.accent)))
+      .flex()
+      .items_center()
+      .gap(px(8.0))
+      .cursor_pointer()
+      .child(
+        div()
+          .size(px(28.0))
+          .flex_none()
+          .rounded(px(8.0))
+          .bg(rgba(accent_soft(palette.accent)))
+          .flex()
+          .items_center()
+          .justify_center()
+          .children(mission_icon(MissionIcon::Sliders, 18.0, palette)),
+      )
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
+          .flex()
+          .flex_col()
+          .gap(px(1.0))
+          .child(
+            div()
+              .font_weight(FontWeight::BOLD)
+              .text_size(px(13.0))
+              .text_color(rgb(palette.foreground))
+              .truncate()
+              .child(t!("custom.title").to_string()),
+          )
+          .child(
+            div()
+              .text_size(px(11.0))
+              .text_color(rgb(palette.muted))
+              .truncate()
+              .child(t!("menu.custom_desc").to_string()),
+          ),
+      )
+      .children(mission_icon(MissionIcon::ChevronRight, 14.0, palette))
+      .on_click(cx.listener(|this, _, window, cx| {
+        if matches!(this.app.screen, Screen::Splash) {
+          this.finish_transition(window, cx);
+        }
+        if let Some(target) = this.app.custom_setup_target() {
+          this.begin_transition(target, window, cx);
+        }
+      }));
+
+    let quick_row = div()
+      .w_full()
+      .grid()
+      .grid_cols(2)
+      .gap(px(if wide { 12.0 } else { 10.0 }))
+      .child(daily_card)
+      .child(custom_card);
+
     let content = div()
       .w_full()
       .flex()
       .flex_col()
       .gap(px(12.0))
       .child(brand)
-      .child(daily_card)
+      .child(quick_row)
       .child(cards);
 
     let content = if wide {
