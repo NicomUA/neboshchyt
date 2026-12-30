@@ -283,19 +283,20 @@ impl Audio {
       return;
     }
     if let Some(worker) = &self.worker {
-      // Saturation drops effects.
-      let _ = worker.send.try_send(cue);
-    } else {
-      self.worker = Worker::spawn(
-        self.ambient,
-        self.ambient_track,
-        cue,
-        self.device.clone(),
-        self.volumes.clone(),
-      );
-      if self.worker.is_none() {
-        self.device.set(Availability::Unavailable);
+      match worker.send.try_send(cue) {
+        Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => return,
+        Err(std::sync::mpsc::TrySendError::Disconnected(_)) => self.worker = None,
       }
+    }
+    self.worker = Worker::spawn(
+      self.ambient,
+      self.ambient_track,
+      cue,
+      self.device.clone(),
+      self.volumes.clone(),
+    );
+    if self.worker.is_none() {
+      self.device.set(Availability::Unavailable);
     }
   }
 }

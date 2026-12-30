@@ -68,12 +68,21 @@ impl FeedbackForm {
 
   // Polls a pending send; the form shows `feedback.sending` until a result lands.
   pub(super) fn poll(&mut self) {
-    if let Some(receiver) = &self.receiver
-      && let Ok(result) = receiver.try_recv()
-    {
-      self.sending = false;
-      self.receiver = None;
-      self.result = Some(result);
+    let Some(receiver) = &self.receiver else {
+      return;
+    };
+    match receiver.try_recv() {
+      Ok(result) => {
+        self.sending = false;
+        self.receiver = None;
+        self.result = Some(result);
+      }
+      Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+        self.sending = false;
+        self.receiver = None;
+        self.result = Some(Err(SendError::Unavailable));
+      }
+      Err(std::sync::mpsc::TryRecvError::Empty) => {}
     }
   }
 }

@@ -395,25 +395,6 @@ impl SkyShieldApp {
                       cx.notify();
                     }));
                     setting_row(palette).child(toggle)
-                  })
-                  .child({
-                    let label = t!("settings.daily_notifications").to_string();
-                    let enabled = self.app.settings.daily_notifications;
-                    let toggle = switch_row(
-                      "settings.daily_notifications",
-                      label.clone(),
-                      enabled,
-                      palette,
-                      self.app.settings.reduced_motion,
-                      cx,
-                    )
-                    .accessibility_label(label)
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                      this.app.toggle_daily_notifications();
-                      cx.notify();
-                    }));
-                    setting_row(palette).child(toggle)
                   }),
               ),
           ),

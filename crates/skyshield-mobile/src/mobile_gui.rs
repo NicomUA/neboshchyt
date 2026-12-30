@@ -471,8 +471,12 @@ impl MobileSkyShield {
       }
     } else if let Some(screen) = &self.feedback {
       screen.update(cx, |screen, cx| screen.request_close(cx));
+    } else if self.daily_done_modal {
+      self.daily_done_modal = false;
+      cx.notify();
     } else if self.confirm_stats_reset {
       self.confirm_stats_reset = false;
+      cx.notify();
     } else if self
       .profile_form
       .as_ref()
@@ -481,6 +485,7 @@ impl MobileSkyShield {
       if let Some(form) = &mut self.profile_form {
         form.show_restore_form = false;
       }
+      cx.notify();
     } else if self
       .profile_form
       .as_ref()
@@ -802,6 +807,9 @@ impl Render for MobileSkyShield {
         })
         .detach();
       }
+    }
+    if self.app.outcome().is_some() {
+      self.maybe_submit_mission(cx);
     }
     let animate = matches!(self.app.screen, Screen::Playing)
       && !self.app.hint_menu_open()

@@ -10,6 +10,7 @@ pub const TARGET_MODELS: usize = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShareDot {
   Hit,
+  Hot,
   Warm,
   Cold,
 }
@@ -338,7 +339,7 @@ impl MissionState {
         let diff = secret.abs_diff(guess.number);
         let ratio = f32::from(diff) / span;
         if diff <= 2 || ratio <= 0.05 {
-          ShareDot::Cold
+          ShareDot::Hot
         } else if ratio <= 0.18 {
           ShareDot::Warm
         } else {
@@ -391,8 +392,9 @@ impl MissionState {
         .into_iter()
         .map(|dot| match dot {
           ShareDot::Hit => '🟢',
+          ShareDot::Hot => '🔴',
           ShareDot::Warm => '🟡',
-          ShareDot::Cold => '🔴',
+          ShareDot::Cold => '🔵',
         })
         .collect();
       lines.push(line);
