@@ -12,6 +12,7 @@ mod launch;
 mod mobile_gui;
 mod notifications;
 mod orientation;
+pub mod share;
 #[cfg(any(target_os = "android", test))]
 mod volume;
 

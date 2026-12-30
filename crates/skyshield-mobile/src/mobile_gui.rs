@@ -963,7 +963,11 @@ impl Render for MobileSkyShield {
           .flex_col()
           .pl(px(left))
           .pr(px(right))
-          .pb(px(bottom))
+          .pb(px(if cfg!(target_os = "ios") {
+            (bottom - 20.0).max(0.0)
+          } else {
+            bottom
+          }))
           .bg(if wide {
             rgb(palette.background)
           } else {

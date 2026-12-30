@@ -47,11 +47,59 @@ impl MobileSkyShield {
     };
     let is_daily = mission.is_daily();
     let copied = self.report_copied();
-    let report = mission.share_report(mission.elapsed(Instant::now()));
+    let elapsed = mission.elapsed(Instant::now());
+    let report = mission.share_report(elapsed);
+    let level_label = mission
+      .config()
+      .level
+      .map_or_else(|| t!("custom.title").to_string(), Level::label);
+    let share_title = t!("share.header", level = level_label).to_string();
+    let share_status_label = if won {
+      t!("win.badge").to_string()
+    } else {
+      t!("loss.badge").to_string()
+    };
+    let share_attempts_label = t!("play.guesses").to_string();
+    let share_time_label = t!("play.hint_time").to_string();
+    let share_code_label = t!("code.label").to_string();
+    let share_code = mission.code();
+    let share_caption = format!(
+      "{} · {}",
+      t!("menu.brand"),
+      t!("share.code_line", code = share_code)
+    );
+    let share_hits = mission.hits();
+    let share_total = mission.config().target_count;
+    let share_attempts = mission.attempts_spent();
+    let share_elapsed_secs = elapsed.as_secs();
+    let share_dot_rows = mission.share_dot_rows();
     let share =
       skyshield_components::screens::result::share_button("m-share-report-btn", palette, copied)
         .on_click(cx.listener(move |this, _, _, cx| {
-          this.copy_share_text(report.clone(), cx);
+          let card_data = skyshield_components::screens::share_card::ShareCardData {
+            title: &share_title,
+            status_label: &share_status_label,
+            attempts_label: &share_attempts_label,
+            time_label: &share_time_label,
+            code_label: &share_code_label,
+            code: &share_code,
+            won,
+            hits: share_hits,
+            total: share_total,
+            attempts: share_attempts,
+            elapsed_secs: share_elapsed_secs,
+            dot_rows: &share_dot_rows,
+          };
+          let shared = if let Ok(png_bytes) =
+            skyshield_components::screens::share_card::render_share_card_png(&card_data, palette)
+          {
+            crate::share::share_image(&png_bytes, &share_caption)
+          } else {
+            false
+          };
+          if !shared {
+            this.copy_share_text(report.clone(), cx);
+          }
         }))
         .into_any_element();
     let actions = div()

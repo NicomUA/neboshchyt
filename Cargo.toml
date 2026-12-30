@@ -17,6 +17,7 @@ license = "MIT"
 repository = "https://github.com/NicomUA/neboshchyt"
 
 [workspace.dependencies]
+ab_glyph = "0.2"
 clap = { version = "4", features = ["derive"] }
 # Pinned to the mobile backend's gpui-pre 0.3.10 so desktop and mobile
 # frontends can share UI modules. Do not bump without moving skyshield-mobile too.

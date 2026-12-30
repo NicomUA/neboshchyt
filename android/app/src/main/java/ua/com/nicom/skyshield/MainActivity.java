@@ -1,5 +1,6 @@
 package ua.com.nicom.skyshield;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -238,6 +239,38 @@ public final class MainActivity extends GpuiInputActivity {
 
   public long getLaunchId() {
     return launchId;
+  }
+
+  public void shareImage(String path, String text) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed() || path == null || path.isEmpty()) {
+        return;
+      }
+      try {
+        java.io.File file = new java.io.File(path);
+        if (!file.exists()) {
+          return;
+        }
+        android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+          this,
+          getPackageName() + ".fileprovider",
+          file
+        );
+        android.content.Intent intent = new android.content.Intent(
+          android.content.Intent.ACTION_SEND
+        );
+        intent.setType("image/png");
+        intent.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+        intent.setClipData(ClipData.newRawUri("", uri));
+        if (text != null && !text.isEmpty()) {
+          intent.putExtra(android.content.Intent.EXTRA_TEXT, text);
+        }
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(android.content.Intent.createChooser(intent, null));
+      } catch (RuntimeException ignored) {
+        // Sharing is optional on devices without a matching handler or provider.
+      }
+    });
   }
 
   // Called from a Rust worker with the exact surface GPUI renders into.

@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+ab_glyph.workspace = true
 skyshield-core = { path = "../skyshield-core" }
 skyshield-locales = { path = "../skyshield-locales" }
 gpui.workspace = true

@@ -49,7 +49,8 @@ impl SkyShieldApp {
     };
     let is_daily = mission.is_daily();
     let copied = self.report_copied();
-    let report = mission.share_report(mission.elapsed(Instant::now()));
+    let elapsed = mission.elapsed(Instant::now());
+    let report = mission.share_report(elapsed);
     let share =
       skyshield_components::screens::result::share_button("share-report-btn", palette, copied)
         .on_click(cx.listener(move |this, _, _, cx| {

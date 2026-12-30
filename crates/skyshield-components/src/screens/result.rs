@@ -233,35 +233,6 @@ pub fn result_modal(
             .child(
               div()
                 .w_full()
-                .text_center()
-                .child(
-                  div()
-                    .font_family("Neboshchyt Pixel")
-                    .text_size(px(36.0))
-                    .text_color(rgb(score))
-                    .child(format!(
-                      "{} / {}",
-                      mission.hits(),
-                      mission.config().target_count
-                    )),
-                )
-                .child(
-                  div()
-                    .text_size(px(15.0))
-                    .text_color(rgb(palette.muted))
-                    .child(
-                      t!(
-                        "mission.targets_hit",
-                        hits = mission.hits(),
-                        total = mission.config().target_count
-                      )
-                      .to_string(),
-                    ),
-                ),
-            )
-            .child(
-              div()
-                .w_full()
                 .border_t_1()
                 .border_color(border)
                 .pt(px(10.0))

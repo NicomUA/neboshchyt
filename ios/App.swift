@@ -44,6 +44,38 @@ private func setDailyNotification(
   }
 }
 
+private func shareImage(_ pathPtr: UnsafePointer<CChar>?, _ textPtr: UnsafePointer<CChar>?) {
+  guard let pathPtr else { return }
+  let path = String(cString: pathPtr)
+  let text = textPtr.map { String(cString: $0) } ?? ""
+  DispatchQueue.main.async {
+    guard
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+      let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
+        ?? scene.windows.first?.rootViewController
+    else { return }
+    let fileURL = URL(fileURLWithPath: path)
+    var items: [Any] = [fileURL]
+    if !text.isEmpty {
+      items.append(text)
+    }
+    let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+    if let popover = controller.popoverPresentationController {
+      popover.sourceView = root.view
+      popover.sourceRect = CGRect(
+        x: root.view.bounds.midX,
+        y: root.view.bounds.midY,
+        width: 0,
+        height: 0
+      )
+      popover.permittedArrowDirections = []
+    }
+    root.present(controller, animated: true)
+  }
+}
+
 private func isTablet() -> Bool {
   UIDevice.current.userInterfaceIdiom == .pad
 }
@@ -108,6 +140,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     skyshield_game_ios_set_haptic(guessGameSonarIosHaptic)
     skyshield_game_ios_set_orientation_callbacks(isTablet, setTabletOrientation)
     skyshield_game_ios_set_notification_callback(setDailyNotification)
+    skyshield_game_ios_set_share_callback(shareImage)
     return true
   }
 

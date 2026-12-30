@@ -49,3 +49,4 @@ Bad input costs no attempt. CLI settings cover language, sound-effects/ambient t
 - Android system back closes open pickers, the stats-reset confirmation, tutorial offer, or Help menu before returning from secondary screens. Home and gameplay (including tutorial and result overlays) require a second back press within two seconds to exit.
 - Android supplies haptics where available; audio and haptics degrade to no-ops on unsupported hosts.
 - iOS forwards dark mode and reduce motion from Swift.
+- Result sharing: uses a buttonless PNG result card (`skyshield_components::screens::share_card::render_share_card_png`, Option B: numeric/code + icons, zero new deps) rendered for sharing, with mobile native share hooks (`skyshield_mobile::share`: Android `Intent.ACTION_SEND` + `FileProvider`, iOS `UIActivityViewController`, and clipboard fallback).

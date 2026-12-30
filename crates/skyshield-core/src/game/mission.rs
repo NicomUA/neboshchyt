@@ -8,6 +8,13 @@ use std::time::{Duration, Instant};
 pub const TARGET_MODELS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShareDot {
+  Hit,
+  Warm,
+  Cold,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Movement {
   Still,
   Slow,
@@ -311,6 +318,40 @@ impl MissionState {
     super::daily::encode_mission_code(self.config, self.seed)
   }
 
+  /// Spoiler-free proximity dot rows, one per target with its guess markers in order.
+  pub fn share_dot_rows(&self) -> Vec<Vec<ShareDot>> {
+    let span = f32::from(self.config.max.saturating_sub(self.config.min).max(1));
+    let mut rows: Vec<Vec<ShareDot>> = Vec::new();
+    let mut current_target = None;
+    for guess in &self.history {
+      if current_target != Some(guess.target_index) {
+        rows.push(Vec::new());
+        current_target = Some(guess.target_index);
+      }
+      let dot = if guess.feedback == Feedback::Hit {
+        ShareDot::Hit
+      } else {
+        let secret = self
+          .targets
+          .get(guess.target_index)
+          .map_or(guess.number, |target| target.secret);
+        let diff = secret.abs_diff(guess.number);
+        let ratio = f32::from(diff) / span;
+        if diff <= 2 || ratio <= 0.05 {
+          ShareDot::Cold
+        } else if ratio <= 0.18 {
+          ShareDot::Warm
+        } else {
+          ShareDot::Cold
+        }
+      };
+      if let Some(row) = rows.last_mut() {
+        row.push(dot);
+      }
+    }
+    rows
+  }
+
   /// Spoiler-free shareable report with proximity dots per target and mission code.
   pub fn share_report(&self, elapsed: Duration) -> String {
     use rust_i18n::t;
@@ -345,38 +386,16 @@ impl MissionState {
       )
       .to_string(),
     );
-    let span = f32::from(self.config.max.saturating_sub(self.config.min).max(1));
-    let mut row = String::new();
-    let mut current_target = None;
-    for guess in &self.history {
-      if current_target != Some(guess.target_index) {
-        if !row.is_empty() {
-          lines.push(row);
-          row = String::new();
-        }
-        current_target = Some(guess.target_index);
-      }
-      let marker = if guess.feedback == Feedback::Hit {
-        '🟢'
-      } else {
-        let secret = self
-          .targets
-          .get(guess.target_index)
-          .map_or(guess.number, |target| target.secret);
-        let diff = secret.abs_diff(guess.number);
-        let ratio = f32::from(diff) / span;
-        if diff <= 2 || ratio <= 0.05 {
-          '🔴'
-        } else if ratio <= 0.18 {
-          '🟡'
-        } else {
-          '🔵'
-        }
-      };
-      row.push(marker);
-    }
-    if !row.is_empty() {
-      lines.push(row);
+    for row in self.share_dot_rows() {
+      let line: String = row
+        .into_iter()
+        .map(|dot| match dot {
+          ShareDot::Hit => '🟢',
+          ShareDot::Warm => '🟡',
+          ShareDot::Cold => '🔴',
+        })
+        .collect();
+      lines.push(line);
     }
     lines.push(t!("share.code_line", code = self.code()).to_string());
     lines.join("\n")
