@@ -274,3 +274,19 @@ pub fn result_modal(
     )
     .into_any_element()
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::gui_theme::GuiPalette;
+  use gpui::IntoElement;
+
+  #[test]
+  fn share_button_and_mission_code_card_build_for_both_states() {
+    let palette = GuiPalette::new(false);
+    for copied in [false, true] {
+      let share = share_button("test-share", palette, copied).into_any_element();
+      let _card = mission_code_card(palette, "ABCD-1234".to_string(), share);
+    }
+  }
+}
