@@ -1,9 +1,10 @@
-use super::settings::panel_scroll;
+use super::settings::{panel_heading, panel_scroll};
 use super::*;
-use skyshield_components::controls::button::{ActionButtonStyle, action_button};
+use skyshield_components::controls::button::{
+  ActionButtonStyle, BackButtonVariant, action_button, back_button,
+};
 use skyshield_components::leaderboard_client;
 use skyshield_components::screens::leaderboard::{LeaderboardActions, content, period_tab};
-use skyshield_components::screens::panels::panel_title;
 use skyshield_core::leaderboard::LeaderboardPeriod;
 
 impl MobileSkyShield {
@@ -58,6 +59,16 @@ impl MobileSkyShield {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
+    let back = back_button(
+      "mobile-leaderboard-back",
+      t!("common.back").to_string(),
+      palette,
+      BackButtonVariant::Icon,
+      cx,
+    )
+    .cursor_pointer()
+    .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
+
     let refresh = div()
       .id("mobile-leaderboard-refresh")
       .size(px(44.0))
@@ -126,7 +137,7 @@ impl MobileSkyShield {
       .child(content(
         &self.leaderboard,
         palette,
-        panel_title(palette, t!("leaderboard.title").to_string()),
+        panel_heading(palette, t!("leaderboard.title").to_string(), back),
         LeaderboardActions {
           refresh,
           select_all,

@@ -361,9 +361,7 @@ impl MobileSkyShield {
     let content = if wide {
       content.max_w(px(mission_assets::WIDE_CONTENT_WIDTH))
     } else {
-      content
-        .max_w(px(398.0))
-        .min_h(px(mission_assets::MENU_MIN_HEIGHT))
+      content.max_w(px(398.0))
     };
     let scroll = div()
       .id("menu-scroll")
@@ -373,6 +371,7 @@ impl MobileSkyShield {
       .min_h_0()
       .track_scroll(&self.menu_scroll)
       .overflow_y_scroll()
+      .overflow_x_hidden()
       .flex()
       .flex_col()
       .items_center()
