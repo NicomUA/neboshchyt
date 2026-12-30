@@ -442,7 +442,7 @@ impl FeedbackScreen {
       kind: self.kind,
       message,
       contact: Some(self.contact.read(cx).value().to_string()),
-      version: Some(env!("CARGO_PKG_VERSION").into()),
+      version: Some(skyshield_core::app::APP_VERSION.into()),
       platform: Some(
         if cfg!(any(target_os = "android", target_os = "ios")) {
           "mobile"

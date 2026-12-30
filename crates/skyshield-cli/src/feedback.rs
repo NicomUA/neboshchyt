@@ -360,7 +360,7 @@ fn submit(form: &mut FeedbackForm) {
     kind: form.kind,
     message: form.message.clone(),
     contact: (!form.contact.trim().is_empty()).then(|| form.contact.trim().to_string()),
-    version: Some(env!("CARGO_PKG_VERSION").into()),
+    version: Some(skyshield_core::app::APP_VERSION.into()),
     platform: Some("cli".into()),
     os: Some(std::env::consts::OS.into()),
     ..Default::default()

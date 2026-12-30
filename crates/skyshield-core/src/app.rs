@@ -16,9 +16,12 @@ use skyshield_locales::{self as i18n, Lang};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Version badge shown by every frontend. Each crate reports its own
-/// `Cargo.toml` version, which `release.yml` bumps for both at once.
-pub const VERSION_LABEL: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+/// Full version string without the leading `v`, including an optional
+/// build-time `SKYSHIELD_RELEASE_TRACK` suffix (e.g. `0.5.1-alpha`).
+pub const APP_VERSION: &str = env!("SKYSHIELD_VERSION");
+
+/// Version badge shown by every frontend (`v0.5.1` or `v0.5.1-alpha`).
+pub const VERSION_LABEL: &str = env!("SKYSHIELD_VERSION_LABEL");
 
 pub const SITE_LABEL: &str = "@NicomUA";
 pub const SITE_URL: &str = "https://nicom.com.ua/";

@@ -11,6 +11,15 @@ on:
           - patch
           - minor
           - major
+      track:
+        description: Release track label
+        type: choice
+        default: alpha
+        options:
+          - alpha
+          - beta
+          - rc
+          - stable
 
 concurrency:
   group: release-${{ github.ref }}
@@ -21,6 +30,7 @@ permissions:
 
 env:
   SKYSHIELD_FEEDBACK_URL: ${{ secrets.SKYSHIELD_FEEDBACK_URL }}
+  SKYSHIELD_RELEASE_TRACK: ${{ inputs.track || 'alpha' }}
 
 jobs:
   prepare-release:
@@ -397,7 +407,7 @@ jobs:
           releaseFiles: dist/asset-android-aab/skyshield-game-android-arm64.aab
           tracks: alpha
           status: completed
-          releaseName: v${{ needs.prepare-release.outputs.version }}
+          releaseName: v${{ needs.prepare-release.outputs.version }}${{ inputs.track != 'stable' && format('-{0}', inputs.track || 'alpha') || '' }}
           whatsNewDirectory: play-notes
 
       # Open testing (Beta) needs production access first on personal accounts
