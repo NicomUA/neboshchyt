@@ -165,8 +165,7 @@ impl SkyShieldApp {
       let (game_cx, game_cy, game_size) = self.playing_radar_slot(available);
       let game = (game_cx, game_cy + game_offset, game_size * 0.5);
       let (from, to) = if to_game { (logo, game) } else { (game, logo) };
-      let sweep_angle = (-std::f32::consts::FRAC_PI_4
-        + trans.started.elapsed().as_secs_f32() * 1.5)
+      let sweep_angle = (-std::f32::consts::FRAC_PI_4 + trans.elapsed().as_secs_f32() * 1.5)
         % std::f32::consts::TAU;
       let radar = mission_assets::radar_morph(palette, from, to, to_game, sweep_angle);
       let source = self.render_screen(&self.app.screen, available, palette, ScreenFade::Out, cx);

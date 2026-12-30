@@ -157,6 +157,39 @@ pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option
   })
 }
 
+pub fn prewarm_icons() {
+  for emoji in [
+    StatEmoji::Wins,
+    StatEmoji::Played,
+    StatEmoji::Rate,
+    StatEmoji::Best,
+  ] {
+    let _ = emoji.render_image();
+  }
+  for light in [false, true] {
+    let palette = GuiPalette::new(light);
+    for kind in [
+      MissionIcon::Back,
+      MissionIcon::Tutorial,
+      MissionIcon::Training,
+      MissionIcon::Patrol,
+      MissionIcon::Night,
+      MissionIcon::LastLine,
+      MissionIcon::Check,
+      MissionIcon::Settings,
+      MissionIcon::ChevronRight,
+      MissionIcon::Sliders,
+      MissionIcon::Stats,
+      MissionIcon::Trophy,
+      MissionIcon::StatWins,
+      MissionIcon::StatLosses,
+      MissionIcon::StatWinRate,
+    ] {
+      let _ = mission_icon(kind, 16.0, palette);
+    }
+  }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiPalette {
   pub background: u32,

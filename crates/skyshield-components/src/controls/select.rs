@@ -127,6 +127,13 @@ fn language_icon_image(language: Option<Lang>) -> impl IntoElement {
     .size(px(20.0))
 }
 
+pub fn prewarm_language_icons() {
+  let _ = raster_language_icon(None);
+  for lang in Lang::ALL {
+    let _ = raster_language_icon(Some(lang));
+  }
+}
+
 fn raster_language_icon(language: Option<Lang>) -> Arc<RenderImage> {
   // Mobile font stacks don't consistently render flag emoji or the globe.
   static ICONS: [OnceLock<Arc<RenderImage>>; Lang::ALL.len() + 1] =

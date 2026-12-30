@@ -264,16 +264,11 @@ pub fn code_chip(id: &'static str, code: String, palette: GuiPalette) -> gpui::S
     .hover(|s| s.border_color(rgb(palette.accent)))
     .child(code)
     .child(
-      gpui::img(std::sync::Arc::new(gpui::Image::from_bytes(
-        gpui::ImageFormat::Svg,
-        format!(
-          r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#{color:06x}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>"##,
-          color = palette.accent
-        )
-        .into_bytes(),
-      )))
-      .size(px(14.0))
-      .flex_none(),
+      gpui::svg()
+        .data(br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>"#.as_slice())
+        .size(px(14.0))
+        .flex_none()
+        .text_color(rgb(palette.accent)),
     )
 }
 

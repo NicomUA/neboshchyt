@@ -956,6 +956,9 @@ impl Render for SkyShieldApp {
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
       cx.on_next_frame(window, |this, window, cx| {
+        if let Some(t) = this.app.transition.as_mut() {
+          t.mark_rendered(Instant::now());
+        }
         let done = this
           .app
           .transition

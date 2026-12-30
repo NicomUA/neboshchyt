@@ -120,6 +120,16 @@ pub fn hit_frame(progress: f32) -> Option<Img> {
   sprite(&HIT_FRAMES[index], HIT[index]).map(|frame| frame.absolute().top_0().left_0())
 }
 
+pub fn prewarm() {
+  for model in 0..ACTIVE.len() {
+    let _ = target(None, model, true);
+    let _ = target(None, model, false);
+  }
+  for step in 0..HIT.len() {
+    let _ = hit_frame(step as f32 / HIT.len() as f32);
+  }
+}
+
 use crate::gui_theme::{GuiPalette, ease_in_out, guess_echo, with_alpha};
 use gpui_kit::{
   Animation, AnimationExt, AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder,

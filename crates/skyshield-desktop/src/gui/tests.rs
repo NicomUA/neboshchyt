@@ -445,6 +445,7 @@ fn every_desktop_screen_and_transition_renders(cx: &mut TestAppContext) {
       game.app.transition = Some(Transition {
         started: Instant::now() - Duration::from_secs(10),
         target: Screen::Playing,
+        first_frame_rendered: true,
       });
       game.palette_transition = Some(PaletteTransition {
         from: game.palette,

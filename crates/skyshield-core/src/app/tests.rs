@@ -884,6 +884,7 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
   let transition = |target| Transition {
     started: Instant::now() - PANEL_DURATION,
     target,
+    first_frame_rendered: true,
   };
   let menu = Screen::Menu { selected: 0 };
   let stats = transition(Screen::Stats);
@@ -924,16 +925,35 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
 }
 
 #[test]
+fn transition_clock_starts_after_first_rendered_frame() {
+  let mut trans = Transition {
+    started: Instant::now() - PANEL_DURATION * 2,
+    target: Screen::Stats,
+    first_frame_rendered: false,
+  };
+  let menu = Screen::Menu { selected: 0 };
+  assert_eq!(trans.elapsed(), Duration::ZERO);
+  assert_eq!(trans.panel_motion(&menu), Some((1.0, 0.0)));
+  assert!(!trans.is_finished(&menu));
+
+  trans.mark_rendered(Instant::now());
+  assert!(trans.first_frame_rendered);
+  assert!(trans.elapsed() < PANEL_DURATION);
+}
+
+#[test]
 fn menu_playing_morph_restores_the_base_version_timing() {
   assert_eq!(MORPH_DURATION, Duration::from_millis(600));
   let menu = Screen::Menu { selected: 0 };
   let to_game = Transition {
     started: Instant::now(),
     target: Screen::Playing,
+    first_frame_rendered: true,
   };
   let to_menu = Transition {
     started: Instant::now(),
     target: Screen::Menu { selected: 0 },
+    first_frame_rendered: true,
   };
   assert!(to_game.is_morph(&menu));
   assert!(to_menu.is_morph(&Screen::Playing));
