@@ -1,4 +1,5 @@
 use super::panels::panel_column;
+use crate::controls::segmented::SegmentedControl;
 use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
 use crate::leaderboard_client::{ApiError, error_message};
 use gpui::{AnyElement, FontWeight, InteractiveElement, ParentElement, Styled, div, px, rgb, rgba};
@@ -18,6 +19,7 @@ pub struct LeaderboardActions {
   pub select_all: AnyElement,
   pub select_week: AnyElement,
   pub open_profile: Option<AnyElement>,
+  pub reduced_motion: bool,
 }
 
 pub fn content(
@@ -56,12 +58,18 @@ pub fn content(
     );
   }
 
+  let selected_period = match state.period {
+    LeaderboardPeriod::All => 0,
+    LeaderboardPeriod::Week => 1,
+  };
   root = root.child(
-    div()
-      .flex()
-      .gap(px(8.0))
-      .child(actions.select_all)
-      .child(actions.select_week),
+    SegmentedControl::new(
+      "leaderboard-period",
+      selected_period,
+      palette,
+      actions.reduced_motion,
+    )
+    .buttons([actions.select_all, actions.select_week]),
   );
 
   let body = if state.loading && state.data.is_none() {
@@ -125,26 +133,23 @@ pub fn period_tab(
   div()
     .id(id)
     .flex_1()
-    .min_h(px(44.0))
+    .h(px(44.0))
     .px(px(12.0))
-    .rounded(px(12.0))
-    .border_1()
-    .border_color(if active {
-      rgb(palette.accent)
-    } else {
-      rgba(border_strong(palette.muted))
-    })
-    .bg(if active {
-      rgba(accent_soft(palette.accent))
-    } else {
-      rgb(palette.surface)
-    })
+    .rounded(px(10.0))
     .flex()
     .items_center()
     .justify_center()
     .text_sm()
-    .font_weight(FontWeight::SEMIBOLD)
-    .text_color(rgb(palette.foreground))
+    .font_weight(if active {
+      FontWeight::BOLD
+    } else {
+      FontWeight::MEDIUM
+    })
+    .text_color(rgb(if active {
+      palette.foreground
+    } else {
+      palette.muted
+    }))
     .cursor_pointer()
     .child(label)
 }

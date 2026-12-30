@@ -1,3 +1,4 @@
+pub mod custom_setup;
 pub mod gameplay;
 pub mod leaderboard;
 pub mod panels;

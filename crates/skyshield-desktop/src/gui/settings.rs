@@ -561,55 +561,41 @@ impl SkyShieldApp {
               }),
           )
           .child(start)
-          .child(
-            div()
-              .w_full()
-              .pt(px(12.0))
-              .mt(px(4.0))
-              .border_t_1()
-              .border_color(rgba(border_strong(palette.muted)))
-              .flex()
-              .flex_col()
-              .gap(px(8.0))
-              .child(
-                div()
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.muted))
-                  .child(t!("code.label").to_string()),
-              )
-              .child(
-                div()
-                  .flex()
-                  .items_center()
-                  .gap(px(8.0))
-                  .child(
-                    div()
-                      .flex_1()
-                      .min_w(px(0.0))
-                      .child(gpui_kit::base::input::Input::new(&self.code_input)),
-                  )
-                  .child(
-                    action_button(
-                      "custom-code-launch",
-                      t!("code.start").to_string(),
-                      ActionButtonStyle::compact(palette)
-                        .bg(palette.accent)
-                        .border(false)
-                        .text_color(on_fill_color(palette.accent)),
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| this.start_by_code(window, cx))),
-                  ),
-              )
-              .when(self.code_error.is_some(), |el| {
-                el.child(
-                  div()
-                    .text_xs()
-                    .text_color(rgb(palette.hot))
-                    .child(t!("code.invalid").to_string()),
-                )
-              }),
-          ),
+          .child({
+            let generated_code =
+              skyshield_components::screens::custom_setup::custom_mission_code(config);
+            let copy_code = generated_code.clone();
+            let copy_button = action_button(
+              "custom-code-copy",
+              t!("code.copy").to_string(),
+              ActionButtonStyle::compact(palette),
+            )
+            .on_click(cx.listener(move |_, _, _, cx| {
+              cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_code.clone()));
+            }))
+            .into_any_element();
+            let input_field =
+              gpui_kit::base::input::Input::new(&self.code_input).into_any_element();
+            let launch_button = action_button(
+              "custom-code-launch",
+              t!("code.start").to_string(),
+              ActionButtonStyle::compact(palette)
+                .bg(palette.accent)
+                .border(false)
+                .text_color(on_fill_color(palette.accent)),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.start_by_code(window, cx)))
+            .into_any_element();
+            skyshield_components::screens::custom_setup::code_section(
+              "custom-code-preview",
+              generated_code,
+              copy_button,
+              input_field,
+              launch_button,
+              self.code_error.is_some(),
+              palette,
+            )
+          }),
       )
       .into_any_element()
   }
