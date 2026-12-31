@@ -146,6 +146,15 @@ impl MobileSkyShield {
       }
     })
     .detach();
+    #[cfg(target_os = "android")]
+    cx.spawn_in(window, async move |entity, cx| {
+      while crate::keyboard::next().await.is_some() {
+        if entity.update(cx, |_, cx| cx.notify()).is_err() {
+          return;
+        }
+      }
+    })
+    .detach();
     cx.spawn_in(window, async move |entity, cx| {
       let mut app = cx
         .background_executor()
@@ -757,6 +766,17 @@ fn bottom_inset() -> f32 {
   }
 }
 
+fn keyboard_inset() -> f32 {
+  #[cfg(target_os = "android")]
+  {
+    crate::keyboard::inset()
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    0.0
+  }
+}
+
 fn horizontal_insets() -> (f32, f32) {
   #[cfg(target_os = "android")]
   {
@@ -924,8 +944,10 @@ impl Render for MobileSkyShield {
     let viewport = window.viewport_size();
     let raw_viewport = (f32::from(viewport.width), f32::from(viewport.height));
     let bottom = bottom_inset();
+    let keyboard = keyboard_inset();
+    let effective_bottom = bottom.max(keyboard);
     let (left, right) = horizontal_insets();
-    let available = safe_size(raw_viewport, (top_pad, bottom, left, right));
+    let available = safe_size(raw_viewport, (top_pad, effective_bottom, left, right));
     let body = if let Some(screen) = &self.feedback
       && !screen.read(cx).capturing()
     {
@@ -971,8 +993,9 @@ impl Render for MobileSkyShield {
       });
     }
 
-    let show_bottom_chrome =
-      !self.app.hint_menu_open() && !matches!(self.app.screen, Screen::Splash | Screen::Playing);
+    let show_bottom_chrome = keyboard <= 0.0
+      && !self.app.hint_menu_open()
+      && !matches!(self.app.screen, Screen::Splash | Screen::Playing);
     let mut app = div()
       .relative()
       .size_full()
@@ -997,7 +1020,11 @@ impl Render for MobileSkyShield {
           .flex()
           .flex_col()
           .pt(px(top_pad))
-          .pb(px(if show_bottom_chrome { 0.0 } else { bottom }))
+          .pb(px(if show_bottom_chrome {
+            0.0
+          } else {
+            effective_bottom
+          }))
           .pl(px(left))
           .pr(px(right))
           .child(body),
@@ -1138,13 +1165,13 @@ impl Render for MobileSkyShield {
       .as_ref()
       .is_some_and(|form| form.show_restore_form)
     {
-      app = app.child(self.render_restore_modal(palette, cx));
+      app = app.child(self.render_restore_modal(palette, effective_bottom, cx));
     } else if self
       .profile_form
       .as_ref()
       .is_some_and(|form| form.show_rename_form)
     {
-      app = app.child(self.render_rename_modal(palette, cx));
+      app = app.child(self.render_rename_modal(palette, effective_bottom, cx));
     } else if self.daily_done_modal {
       app = app.child(self.render_daily_done_modal(palette, cx));
     }

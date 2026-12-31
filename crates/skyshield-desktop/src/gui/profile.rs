@@ -306,6 +306,7 @@ impl SkyShieldApp {
     skyshield_components::screens::profile::rename_modal(
       form,
       palette,
+      0.0,
       generate_callsign,
       save_rename,
       cancel_rename,
@@ -356,22 +357,34 @@ impl SkyShieldApp {
     skyshield_components::screens::profile::restore_modal(
       form,
       palette,
+      0.0,
       submit_restore,
       cancel_restore,
     )
   }
 
   fn submit_register(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-    let Some(form) = &mut self.profile_form else {
+    let Some(form) = &self.profile_form else {
       return;
     };
     if form.busy {
       return;
     }
     let raw = form.callsign_input.read(cx).value().to_string();
-    let callsign = (!raw.trim().is_empty()).then(|| raw.trim().to_owned());
-    form.busy = true;
-    form.status_message = None;
+    let trimmed = raw.trim();
+    if !trimmed.is_empty() && !skyshield_core::leaderboard::is_valid_callsign_len(trimmed) {
+      let msg = skyshield_components::screens::profile::callsign_length_error();
+      if let Some(form) = &mut self.profile_form {
+        form.status_message = Some((msg.clone(), true));
+      }
+      self.show_toast(msg, skyshield_components::toast::ToastTone::Error, cx);
+      return;
+    }
+    let callsign = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+    if let Some(form) = &mut self.profile_form {
+      form.busy = true;
+      form.status_message = None;
+    }
     cx.notify();
 
     let task = cx
@@ -428,7 +441,12 @@ impl SkyShieldApp {
       return;
     }
     let callsign = form.callsign_input.read(cx).value().trim().to_owned();
-    if callsign.is_empty() {
+    if !skyshield_core::leaderboard::is_valid_callsign_len(&callsign) {
+      form.status_message = Some((
+        skyshield_components::screens::profile::callsign_length_error(),
+        true,
+      ));
+      cx.notify();
       return;
     }
     let recovery_key = profile.recovery_key.clone();
