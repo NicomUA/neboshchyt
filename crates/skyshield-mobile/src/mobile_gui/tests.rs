@@ -226,8 +226,12 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
       assert!(game.system_back(window, cx));
       assert!(matches!(game.app.screen, Screen::Playing));
       game.app.mark_playing_frame(std::time::Instant::now());
-      let secret = game.app.mission().unwrap().round().secret;
-      let wrong = if secret == 1 { 2 } else { 1 };
+      let round = game.app.mission().unwrap().round();
+      let wrong = *round
+        .current_buttons()
+        .iter()
+        .find(|&&number| number != round.secret)
+        .expect("medium mission offers a wrong choice");
       assert!(game.app.guess(wrong).is_some());
       assert!(game.system_back(window, cx));
       assert!(game.confirm_exit_mission);
