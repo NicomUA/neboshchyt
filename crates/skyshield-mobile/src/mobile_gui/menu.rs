@@ -80,7 +80,7 @@ impl MobileSkyShield {
       .w_full()
       .grid()
       .grid_cols(if wide { 2 } else { 1 })
-      .gap(px(12.0));
+      .gap(px(8.0));
 
     for (index, level) in Level::ALL.into_iter().enumerate() {
       let config = MissionConfig::preset(level);
