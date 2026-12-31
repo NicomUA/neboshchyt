@@ -18,7 +18,7 @@ impl SkyShieldApp {
       None
     };
     let reveal = |index| intro.map_or((1.0, 1.0), |transition| transition.splash_reveal(index));
-    let (_, footer_opacity) = reveal(3);
+    let (_, quick_opacity) = reveal(0);
 
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
     let city_elapsed = (!reduced_motion).then(|| {
@@ -71,7 +71,7 @@ impl SkyShieldApp {
       let attempts = config
         .attempt_budget
         .map_or_else(|| "∞".into(), |n| n.to_string());
-      let (stripe, opacity) = reveal(index);
+      let (stripe, opacity) = reveal(index + 1);
       cards = cards.child(
         div()
           .relative()
@@ -190,7 +190,7 @@ impl SkyShieldApp {
       daily_level.label()
     };
     let daily_card = div()
-      .opacity(footer_opacity)
+      .opacity(quick_opacity)
       .id("menu-daily")
       .min_w_0()
       .min_h(px(40.0))
@@ -251,9 +251,8 @@ impl SkyShieldApp {
         this.start_daily(window, cx);
       }));
 
-    let (_, custom_opacity) = reveal(4);
     let custom_card = div()
-      .opacity(custom_opacity)
+      .opacity(quick_opacity)
       .id("menu-custom-card")
       .min_w_0()
       .min_h(px(40.0))

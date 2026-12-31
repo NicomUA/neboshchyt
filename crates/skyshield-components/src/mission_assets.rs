@@ -130,7 +130,7 @@ pub fn prewarm() {
   }
 }
 
-use crate::gui_theme::{GuiPalette, ease_in_out, guess_echo, with_alpha};
+use crate::gui_theme::{GuiPalette, ease_out_cubic, guess_echo, with_alpha};
 use gpui_kit::{
   Animation, AnimationExt, AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder,
   Window, canvas, div, fill, point, rgb, rgba, size,
@@ -676,8 +676,87 @@ pub fn radar_morph(
     .into_any_element()
 }
 
+/// Expanding radar ping ring overlay for transition reveals and target lock.
+pub fn radar_ping_ring(
+  palette: GuiPalette,
+  center: (f32, f32),
+  max_radius: f32,
+  progress: f32,
+) -> AnyElement {
+  let p = progress.clamp(0.0, 1.0);
+  let radius = max_radius * ease_out_cubic(p);
+  let alpha = if p > 0.0 && p < 1.0 {
+    ((1.0 - p) * 215.0).round() as u8
+  } else {
+    0
+  };
+  let color: Hsla = rgba(with_alpha(palette.accent, alpha)).into();
+  let (cx, cy) = center;
+  canvas(
+    |_, _, _| (),
+    move |_, _, window, _| {
+      if radius > 1.0 && alpha > 0 {
+        paint_ring_width(window, cx, cy, radius, 2.0, color);
+      }
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+  .into_any_element()
+}
+
+/// Thin radar scanline bar sweeping horizontally across a panel transition.
+pub fn radar_scan_bar(
+  palette: GuiPalette,
+  available: (f32, f32),
+  progress: f32,
+  direction: f32,
+) -> AnyElement {
+  let p = ease_out_cubic(progress.clamp(0.0, 1.0));
+  let x = if direction >= 0.0 {
+    available.0 * p
+  } else {
+    available.0 * (1.0 - p)
+  };
+  let fade = (progress.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
+  let edge_alpha = (fade * 220.0).round() as u8;
+  let tail_alpha = (fade * 70.0).round() as u8;
+  let tail_w = 24.0;
+  let (tail_left, edge_left) = if direction >= 0.0 {
+    (x - tail_w, x - 2.0)
+  } else {
+    (x, x)
+  };
+  div()
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .child(
+      div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(tail_left))
+        .w(px(tail_w))
+        .bg(rgba(with_alpha(palette.accent, tail_alpha))),
+    )
+    .child(
+      div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(edge_left))
+        .w(px(2.0))
+        .bg(rgba(with_alpha(palette.accent, edge_alpha))),
+    )
+    .into_any_element()
+}
+
 fn morph_anim() -> Animation {
-  Animation::new(MORPH_DURATION).with_easing(ease_in_out)
+  Animation::new(MORPH_DURATION).with_easing(ease_out_cubic)
 }
 
 fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, angle: f32, color: Hsla) {

@@ -1200,7 +1200,7 @@ fn content_out_anim() -> gpui::Animation {
 }
 
 fn content_out_anim_for(duration: std::time::Duration) -> gpui::Animation {
-  gpui::Animation::new(duration).with_easing(|d| ease_in_out((d / 0.6).min(1.0)))
+  gpui::Animation::new(duration).with_easing(skyshield_components::gui_theme::content_out_progress)
 }
 
 fn content_in_anim() -> gpui::Animation {
@@ -1208,7 +1208,7 @@ fn content_in_anim() -> gpui::Animation {
 }
 
 fn content_in_anim_for(duration: std::time::Duration) -> gpui::Animation {
-  gpui::Animation::new(duration).with_easing(|d| ease_in_out(((d - 0.6) / 0.4).max(0.0)))
+  gpui::Animation::new(duration).with_easing(skyshield_components::gui_theme::content_in_progress)
 }
 
 fn ease_in_out(d: f32) -> f32 {

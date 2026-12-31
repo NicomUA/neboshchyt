@@ -538,6 +538,24 @@ pub fn ease_in_out(d: f32) -> f32 {
   }
 }
 
+pub fn ease_out_cubic(d: f32) -> f32 {
+  let t = d.clamp(0.0, 1.0);
+  1.0 - (1.0 - t).powi(3)
+}
+
+pub fn ease_in_quad(d: f32) -> f32 {
+  let t = d.clamp(0.0, 1.0);
+  t * t
+}
+
+pub fn content_out_progress(d: f32) -> f32 {
+  ease_in_quad((d / 0.5).clamp(0.0, 1.0))
+}
+
+pub fn content_in_progress(d: f32) -> f32 {
+  ease_out_cubic(((d - 0.25) / 0.75).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
 #[path = "gui_theme/tests.rs"]
 mod tests;

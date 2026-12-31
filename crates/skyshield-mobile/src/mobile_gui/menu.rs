@@ -19,7 +19,7 @@ impl MobileSkyShield {
       None
     };
     let reveal = |index| intro.map_or((1.0, 1.0), |transition| transition.splash_reveal(index));
-    let (_, footer_opacity) = reveal(3);
+    let (_, quick_opacity) = reveal(0);
     let profile_btn = div()
       .opacity(reveal(0).1)
       .absolute()
@@ -94,7 +94,7 @@ impl MobileSkyShield {
       let attempts = config
         .attempt_budget
         .map_or_else(|| "∞".into(), |n| n.to_string());
-      let (stripe, opacity) = reveal(index);
+      let (stripe, opacity) = reveal(index + 1);
       cards = cards.child(
         div()
           .relative()
@@ -214,7 +214,7 @@ impl MobileSkyShield {
       daily_level.label()
     };
     let daily_card = div()
-      .opacity(footer_opacity)
+      .opacity(quick_opacity)
       .debug_selector(|| "home-daily".into())
       .id("mobile-daily")
       .min_w_0()
@@ -275,9 +275,8 @@ impl MobileSkyShield {
         this.start_daily(cx);
       }));
 
-    let (_, custom_opacity) = reveal(4);
     let custom_card = div()
-      .opacity(custom_opacity)
+      .opacity(quick_opacity)
       .debug_selector(|| "home-card-4".into())
       .id("mobile-custom-card")
       .min_w_0()
