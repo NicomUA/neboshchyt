@@ -161,7 +161,7 @@ impl SkyShieldApp {
       );
     }
 
-    list = list.child(
+    cards = cards.child(
       div().w_full().relative().child(
         div()
           .id("mission-assault")
@@ -172,12 +172,12 @@ impl SkyShieldApp {
           .rounded(px(14.0))
           .bg(rgb(palette.surface))
           .border_1()
-          .border_color(rgba(border_subtle(palette.text)))
+          .border_color(rgba(border_subtle(palette.foreground)))
           .cursor_pointer()
           .flex()
           .items_center()
           .gap(px(14.0))
-          .children(mission_icon(MissionIcon::Extreme, 22.0, palette))
+          .children(mission_icon(MissionIcon::LastLine, 22.0, palette))
           .child(
             div()
               .flex_1()
@@ -189,13 +189,13 @@ impl SkyShieldApp {
                 div()
                   .text_size(px(15.0))
                   .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.text))
+                  .text_color(rgb(palette.foreground))
                   .child(t!("level.assault").to_string()),
               )
               .child(
                 div()
                   .text_size(px(12.0))
-                  .text_color(rgb(palette.text_muted))
+                  .text_color(rgb(palette.muted))
                   .child(t!("level.assault_meta").to_string()),
               ),
           )
