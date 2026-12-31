@@ -76,6 +76,13 @@ public class GpuiInputActivity extends NativeActivity {
         });
     }
 
+    /** Report that the soft keyboard closed (e.g. nav-bar down arrow or gesture back). */
+    protected void notifyKeyboardDismissed() {
+        if (input != null) {
+            input.notifyDismissed();
+        }
+    }
+
     private final class InputProxy extends EditText {
         private long session;
         private int depth;
@@ -108,6 +115,10 @@ public class GpuiInputActivity extends NativeActivity {
             marked = false;
             session = nextSession;
             depth = 0;
+        }
+
+        void notifyDismissed() {
+            nativeIme(session, 5, "", 0, 0);
         }
 
         private void endEdit() {

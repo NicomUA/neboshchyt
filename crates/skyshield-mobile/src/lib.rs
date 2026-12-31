@@ -8,6 +8,8 @@ rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 #[cfg(any(target_os = "android", test))]
 mod back;
 mod haptics;
+#[cfg(any(target_os = "android", test))]
+mod keyboard;
 mod launch;
 mod mobile_gui;
 mod notifications;

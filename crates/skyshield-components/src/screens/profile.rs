@@ -9,7 +9,10 @@ use gpui::{
 };
 use gpui_kit::component::input::InputState;
 use rust_i18n::t;
-use skyshield_core::{achievements::Achievements, leaderboard::PlayerProfile};
+use skyshield_core::{
+  achievements::Achievements,
+  leaderboard::{CALLSIGN_MAX_LEN, CALLSIGN_MIN_LEN, PlayerProfile},
+};
 
 pub struct ProfileFormState {
   pub callsign_input: Entity<InputState>,
@@ -116,6 +119,7 @@ pub fn content(
               )
               .child(actions.generate_callsign),
           )
+          .child(callsign_hint(palette))
           .child(actions.primary_action),
       )
       .child(actions.open_leaderboard)
@@ -318,9 +322,19 @@ fn stat_tile(palette: GuiPalette, label: String, value: String, color: u32) -> g
     )
 }
 
+pub fn callsign_length_error() -> String {
+  t!(
+    "profile.callsign_length_error",
+    min = CALLSIGN_MIN_LEN,
+    max = CALLSIGN_MAX_LEN
+  )
+  .to_string()
+}
+
 pub fn rename_modal(
   form: &ProfileFormState,
   palette: GuiPalette,
+  bottom_inset: f32,
   generate_callsign: AnyElement,
   save_rename: AnyElement,
   cancel_rename: AnyElement,
@@ -335,7 +349,8 @@ pub fn rename_modal(
     .items_center()
     .justify_center()
     .px(px(16.0))
-    .py(px(24.0))
+    .pt(px(24.0))
+    .pb(px(24.0 + bottom_inset))
     .child(
       card(palette)
         .w_full()
@@ -373,6 +388,7 @@ pub fn rename_modal(
             )
             .child(generate_callsign),
         )
+        .child(callsign_hint(palette))
         .child(
           div()
             .flex()
@@ -388,6 +404,7 @@ pub fn rename_modal(
 pub fn restore_modal(
   form: &ProfileFormState,
   palette: GuiPalette,
+  bottom_inset: f32,
   submit_restore: AnyElement,
   cancel_restore: AnyElement,
 ) -> AnyElement {
@@ -401,7 +418,8 @@ pub fn restore_modal(
     .items_center()
     .justify_center()
     .px(px(16.0))
-    .py(px(24.0))
+    .pt(px(24.0))
+    .pb(px(24.0 + bottom_inset))
     .child(
       card(palette)
         .w_full()
@@ -468,4 +486,15 @@ fn field_label(label: String, palette: GuiPalette) -> gpui::Div {
     .font_weight(FontWeight::SEMIBOLD)
     .text_color(rgb(palette.muted))
     .child(label)
+}
+
+fn callsign_hint(palette: GuiPalette) -> gpui::Div {
+  div().text_xs().text_color(rgb(palette.muted)).child(
+    t!(
+      "profile.callsign_hint",
+      min = CALLSIGN_MIN_LEN,
+      max = CALLSIGN_MAX_LEN
+    )
+    .to_string(),
+  )
 }

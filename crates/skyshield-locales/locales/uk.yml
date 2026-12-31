@@ -298,6 +298,8 @@ play.hint_veteran_kit_effect: "Дозволяє 2 різні посилення 
 play.hint_veteran_kit_locked: "Заблоковано — відкрийте «%{name}»: %{description}"
 profile.title: "Профіль"
 profile.callsign: "Позивний"
+profile.callsign_hint: "%{min}–%{max} символів"
+profile.callsign_length_error: "Позивний має містити %{min}–%{max} символів."
 profile.player_code: "Код гравця"
 profile.recovery_key: "Ключ відновлення"
 profile.recovery_hint: "Збережіть код і ключ відновлення, щоб перенести прогрес на інший пристрій."

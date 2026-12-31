@@ -23,10 +23,18 @@ pub const LEADERBOARD_BASE_URL: &str = match option_env!("SKYSHIELD_LEADERBOARD_
 
 const MAX_SUBMITTED_HISTORY: usize = 200;
 
+pub const CALLSIGN_MIN_LEN: usize = 3;
+pub const CALLSIGN_MAX_LEN: usize = 24;
+
 const CALLSIGN_PREFIXES: &[&str] = &[
   "FALCON", "SHIELD", "RADAR", "KESTREL", "VECTOR", "APEX", "SONAR", "HAWK", "ORBIT", "PULSE",
   "VIPER", "COMET",
 ];
+
+pub fn is_valid_callsign_len(callsign: &str) -> bool {
+  let len = callsign.trim().chars().count();
+  (CALLSIGN_MIN_LEN..=CALLSIGN_MAX_LEN).contains(&len)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -254,6 +262,17 @@ mod tests {
     let (prefix, suffix) = name.split_once('-').expect("dash separator");
     assert!(CALLSIGN_PREFIXES.contains(&prefix));
     assert!((10..1000).contains(&suffix.parse::<u16>().expect("numeric suffix")));
+    assert!(is_valid_callsign_len(&name));
+  }
+
+  #[test]
+  fn callsign_length_validation_checks_trimmed_char_count() {
+    assert!(!is_valid_callsign_len(""));
+    assert!(!is_valid_callsign_len("  ab  "));
+    assert!(is_valid_callsign_len("  abc  "));
+    assert!(is_valid_callsign_len("абв"));
+    assert!(is_valid_callsign_len(&"a".repeat(CALLSIGN_MAX_LEN)));
+    assert!(!is_valid_callsign_len(&"a".repeat(CALLSIGN_MAX_LEN + 1)));
   }
 
   #[test]

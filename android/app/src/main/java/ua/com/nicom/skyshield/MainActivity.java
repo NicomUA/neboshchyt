@@ -354,6 +354,9 @@ public final class MainActivity extends GpuiInputActivity {
     super.onDestroy();
   }
 
+  private int lastImeInsetDp = 0;
+  private boolean lastImeVisible = false;
+
   // Lay the native surface out behind the system bars so the content rect
   // (and thus gpui-mobile's safe-area insets) reports the status bar height.
   // The Rust UI pads itself by that inset.
@@ -363,6 +366,27 @@ public final class MainActivity extends GpuiInputActivity {
     View decor = window.getDecorView();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       window.setDecorFitsSystemWindows(false);
+      // Edge-to-edge disables adjustResize on API 30+, so forward IME insets
+      // to Rust and report dismissals that skip onKeyPreIme (e.g. down arrow).
+      decor.setOnApplyWindowInsetsListener((view, insets) -> {
+        int imeBottomPx = insets.getInsets(
+          android.view.WindowInsets.Type.ime()
+        ).bottom;
+        boolean imeVisible =
+          insets.isVisible(android.view.WindowInsets.Type.ime()) &&
+          imeBottomPx > 0;
+        float density = getResources().getDisplayMetrics().density;
+        int imeBottomDp = Math.round(imeBottomPx / Math.max(density, 1f));
+        if (imeBottomDp != lastImeInsetDp) {
+          lastImeInsetDp = imeBottomDp;
+          nativeImeInset(imeBottomDp);
+        }
+        if (lastImeVisible && !imeVisible) {
+          notifyKeyboardDismissed();
+        }
+        lastImeVisible = imeVisible;
+        return view.onApplyWindowInsets(insets);
+      });
     } else {
       decor.setSystemUiVisibility(
         View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
@@ -370,6 +394,8 @@ public final class MainActivity extends GpuiInputActivity {
       );
     }
   }
+
+  private static native void nativeImeInset(int bottomDp);
 
   public void setStatusBarStyle(int color, boolean darkBackground) {
     runOnUiThread(() -> {
