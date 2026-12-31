@@ -31,6 +31,7 @@ impl Default for CustomSetup {
         attempt_budget: CUSTOM_DEFAULT_ATTEMPTS,
         movement: Movement::Still,
         time_limit: None,
+        assault: false,
       },
       field: 0,
     }

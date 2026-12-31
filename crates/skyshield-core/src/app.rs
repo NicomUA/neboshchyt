@@ -298,6 +298,7 @@ fn tutorial_config() -> MissionConfig {
     attempt_budget: None,
     movement: Movement::Still,
     time_limit: Some(Duration::from_secs(600)),
+    assault: false,
   }
 }
 
@@ -458,6 +459,10 @@ impl AppState {
     self.start_mission(MissionConfig::preset(level), animate);
   }
 
+  pub fn start_assault(&mut self, animate: bool) {
+    self.start_mission(MissionConfig::assault(), animate);
+  }
+
   /// Starts today's deterministic Daily Watch mission if not already completed today.
   pub fn start_daily(&mut self, animate: bool) -> bool {
     let today = crate::game::daily::utc_day_now();
@@ -569,6 +574,7 @@ impl AppState {
         attempt_budget: CUSTOM_DEFAULT_ATTEMPTS,
         movement: Movement::Still,
         time_limit: None,
+        assault: false,
       }),
     )
   }
@@ -717,7 +723,10 @@ impl AppState {
       self.hit_paused_at = None;
       let cue = match (phase, mission.phase()) {
         (_, Phase::Finished(Outcome::Won)) => Some(Cue::Win),
-        (_, Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired)) => Some(Cue::Fail),
+        (
+          _,
+          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact),
+        ) => Some(Cue::Fail),
         _ => None,
       };
       if self.stats.record(mission) {
@@ -1020,6 +1029,7 @@ impl AppState {
     if !self.accepts_guesses()
       || !self.mission().is_some_and(|m| {
         m.hints_remaining(unlocks) > 0
+          && !m.config().assault
           && (m.is_tutorial() || !matches!(m.config().level, Some(Level::Easy)))
       })
     {

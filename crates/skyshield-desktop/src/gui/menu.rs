@@ -161,6 +161,55 @@ impl SkyShieldApp {
       );
     }
 
+    cards = cards.child(
+      div().w_full().relative().child(
+        div()
+          .id("mission-assault")
+          .w_full()
+          .min_h(px(64.0))
+          .px(px(16.0))
+          .py(px(12.0))
+          .rounded(px(14.0))
+          .bg(rgb(palette.surface))
+          .border_1()
+          .border_color(rgba(border_subtle(palette.foreground)))
+          .cursor_pointer()
+          .flex()
+          .items_center()
+          .gap(px(14.0))
+          .children(mission_icon(MissionIcon::LastLine, 22.0, palette))
+          .child(
+            div()
+              .flex_1()
+              .min_w_0()
+              .flex()
+              .flex_col()
+              .gap(px(2.0))
+              .child(
+                div()
+                  .text_size(px(15.0))
+                  .font_weight(FontWeight::BOLD)
+                  .text_color(rgb(palette.foreground))
+                  .child(t!("level.assault").to_string()),
+              )
+              .child(
+                div()
+                  .text_size(px(12.0))
+                  .text_color(rgb(palette.muted))
+                  .child(t!("level.assault_meta").to_string()),
+              ),
+          )
+          .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+          .on_click(cx.listener(|this, _, window, cx| {
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(window, cx);
+            }
+            this.app.start_assault(true);
+            cx.notify();
+          })),
+      ),
+    );
+
     let today = skyshield_core::game::daily::utc_day_now();
     let daily_level = skyshield_core::game::daily::daily_level(today);
     let daily_done = self.app.daily_record_today().is_some();

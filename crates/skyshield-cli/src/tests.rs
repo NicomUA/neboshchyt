@@ -267,6 +267,7 @@ fn partial_loss_is_rendered_recorded_once_and_retries_same_config() {
     attempt_budget: Some(1),
     time_limit: Some(Duration::from_secs(60)),
     movement: Movement::OnMiss,
+    assault: false,
   };
   let mut screen = playing(config);
   let mut stats = MissionStats::default();

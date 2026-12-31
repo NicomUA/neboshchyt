@@ -148,6 +148,7 @@ pub fn result_modal(
     Phase::Finished(Outcome::AttemptsExhausted) => {
       Some(t!("mission.attempts_exhausted").to_string())
     }
+    Phase::Finished(Outcome::Impact) => Some(t!("mission.impact").to_string()),
     _ => None,
   };
   let attempts = div()
