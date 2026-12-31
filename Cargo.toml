@@ -59,5 +59,7 @@ strip = true
 # AAB for Google Play. AGP strips the shipped .so; symbols go to bundle metadata.
 [profile.android-release]
 inherits = "release"
+lto = "fat"
+codegen-units = 1
 strip = "none"
 debug = "line-tables-only"

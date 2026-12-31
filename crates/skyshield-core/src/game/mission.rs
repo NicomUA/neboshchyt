@@ -399,10 +399,14 @@ impl MissionState {
   /// Spoiler-free shareable report with proximity dots per target and mission code.
   pub fn share_report(&self, elapsed: Duration) -> String {
     use rust_i18n::t;
-    let level_label = self
-      .config
-      .level
-      .map_or_else(|| t!("custom.title").to_string(), Level::label);
+    let level_label = if self.config.assault {
+      t!("level.assault").to_string()
+    } else {
+      self
+        .config
+        .level
+        .map_or_else(|| t!("custom.title").to_string(), Level::label)
+    };
     let header = match self.daily_day {
       Some(day) => t!(
         "share.daily_header",

@@ -19,8 +19,8 @@ impl SkyShieldApp {
     if self.app.hint_menu_open() {
       return self.render_hint_menu(palette, cx);
     }
-    let hint_visible =
-      mission.is_tutorial() || !matches!(mission.config().level, Some(Level::Easy));
+    let hint_visible = !mission.config().assault
+      && (mission.is_tutorial() || !matches!(mission.config().level, Some(Level::Easy)));
     let hint_enabled = mission.hint().is_none() && self.app.accepts_guesses();
     if !hint_visible {
       *self.hint_bounds.borrow_mut() = None;

@@ -49,10 +49,14 @@ impl MobileSkyShield {
     let copied = self.report_copied();
     let elapsed = mission.elapsed(Instant::now());
     let report = mission.share_report(elapsed);
-    let level_label = mission
-      .config()
-      .level
-      .map_or_else(|| t!("custom.title").to_string(), Level::label);
+    let level_label = if mission.config().assault {
+      t!("level.assault").to_string()
+    } else {
+      mission
+        .config()
+        .level
+        .map_or_else(|| t!("custom.title").to_string(), Level::label)
+    };
     let share_title = t!("share.header", level = level_label).to_string();
     let share_status_label = if won {
       t!("win.badge").to_string()
