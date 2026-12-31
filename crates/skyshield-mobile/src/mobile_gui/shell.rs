@@ -56,10 +56,6 @@ impl MobileSkyShield {
       let sweep_angle = (-std::f32::consts::FRAC_PI_4 + trans.elapsed().as_secs_f32() * 1.5)
         % std::f32::consts::TAU;
       let radar = mission_assets::radar_morph(palette, from, to, to_game, sweep_angle);
-      let morph_t = (trans.elapsed().as_secs_f32() / MORPH_DURATION.as_secs_f32()).clamp(0.0, 1.0);
-      let lock_progress = ((morph_t - 0.5) / 0.5).clamp(0.0, 1.0);
-      let lock_ring =
-        mission_assets::radar_ping_ring(palette, (to.0, to.1), to.2 * 2.2, lock_progress);
       let source = self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::Out);
       let destination = self.render_screen(&trans.target, available, palette, cx, ScreenFade::In);
       return div()
@@ -82,7 +78,6 @@ impl MobileSkyShield {
             .flex_col()
             .child(destination),
         )
-        .child(lock_ring)
         .into_any_element();
     }
     let splash = matches!(self.app.screen, Screen::Splash);
@@ -137,26 +132,17 @@ impl MobileSkyShield {
           .into_any_element()
       }
     };
-    let overlay = if splash && !trans.is_finished(&self.app.screen) {
-      let (logo_cx, logo_cy, _) = mission_assets::menu_logo_slot(available.0);
-      let wave_p = ((trans.elapsed().as_secs_f32() - 0.5) / 0.45).clamp(0.0, 1.0);
-      Some(mission_assets::radar_ping_ring(
-        palette,
-        (logo_cx, logo_cy),
-        available.0.max(available.1) * 0.85,
-        wave_p,
-      ))
-    } else if let Some((direction, progress)) = panel {
-      Some(mission_assets::radar_scan_bar(
-        palette, available, progress, direction,
-      ))
-    } else if !trans.is_finished(&self.app.screen) {
+    let overlay = if !splash
+      && panel.is_none()
+      && matches!(trans.target, Screen::Profile)
+      && !trans.is_finished(&self.app.screen)
+    {
       let pulse_p =
         (trans.elapsed().as_secs_f32() / TRANSITION_DURATION.as_secs_f32()).clamp(0.0, 1.0);
       Some(mission_assets::radar_ping_ring(
         palette,
-        (available.0 * 0.5, available.1 * 0.5),
-        available.0.min(available.1) * 0.55,
+        (available.0 - 28.0, 20.0),
+        available.0.max(available.1) * 0.9,
         pulse_p,
       ))
     } else {

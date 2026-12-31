@@ -707,28 +707,18 @@ pub fn radar_ping_ring(
   .into_any_element()
 }
 
-/// Thin radar scanline bar sweeping horizontally across a panel transition.
+/// Horizontal radar wave sweeping upward from the bottom across a panel transition.
 pub fn radar_scan_bar(
   palette: GuiPalette,
   available: (f32, f32),
   progress: f32,
-  direction: f32,
 ) -> AnyElement {
   let p = ease_out_cubic(progress.clamp(0.0, 1.0));
-  let x = if direction >= 0.0 {
-    available.0 * p
-  } else {
-    available.0 * (1.0 - p)
-  };
+  let y = available.1 * (1.0 - p);
   let fade = (progress.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
   let edge_alpha = (fade * 220.0).round() as u8;
   let tail_alpha = (fade * 70.0).round() as u8;
-  let tail_w = 24.0;
-  let (tail_left, edge_left) = if direction >= 0.0 {
-    (x - tail_w, x - 2.0)
-  } else {
-    (x, x)
-  };
+  let tail_h = 28.0;
   div()
     .absolute()
     .top_0()
@@ -737,19 +727,19 @@ pub fn radar_scan_bar(
     .child(
       div()
         .absolute()
-        .top_0()
-        .bottom_0()
-        .left(px(tail_left))
-        .w(px(tail_w))
+        .left_0()
+        .right_0()
+        .top(px(y))
+        .h(px(tail_h))
         .bg(rgba(with_alpha(palette.accent, tail_alpha))),
     )
     .child(
       div()
         .absolute()
-        .top_0()
-        .bottom_0()
-        .left(px(edge_left))
-        .w(px(2.0))
+        .left_0()
+        .right_0()
+        .top(px(y - 2.0))
+        .h(px(2.0))
         .bg(rgba(with_alpha(palette.accent, edge_alpha))),
     )
     .into_any_element()
