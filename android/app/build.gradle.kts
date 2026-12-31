@@ -62,6 +62,12 @@ android {
       } else {
         signingConfigs.getByName("debug")
       }
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro",
+      )
       // Requires a Rust build with symbols (Cargo profile "android-release").
       // AGP strips the packaged .so and puts symbols in the AAB metadata for Play.
       ndk {

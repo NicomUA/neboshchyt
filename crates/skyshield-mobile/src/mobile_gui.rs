@@ -197,6 +197,7 @@ impl MobileSkyShield {
   }
 
   // Entry point for tests: run against an `AppState` built on explicit paths.
+  #[cfg(test)]
   fn with_app(app: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
     Self::build(app, false, window, cx)
   }

@@ -154,6 +154,9 @@ fn mission_title(mission: &MissionState) -> String {
   if mission.is_tutorial() {
     return t!("tutorial.title").to_string();
   }
+  if mission.config().assault {
+    return t!("level.assault").to_string();
+  }
   mission.config().level.map_or_else(
     || t!("custom.title").to_string(),
     skyshield_core::game::Level::label,
