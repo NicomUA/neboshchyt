@@ -213,8 +213,8 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
       assert!(!game.app.tutorial_offer_pending());
       assert!(matches!(game.app.screen, Screen::Menu { .. }));
       game.app.start_game(Level::Easy, false);
-      assert!(!game.system_back(window, cx));
-      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
       game.app.start_game(Level::Medium, false);
       game.app.mark_playing_frame(std::time::Instant::now());
       assert!(game.app.open_hint_menu(std::time::Instant::now()));
@@ -224,6 +224,20 @@ fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::Tes
       assert_eq!(game.app.mission().unwrap().hint(), None);
       game.open_settings(cx);
       assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Playing));
+      game.app.mark_playing_frame(std::time::Instant::now());
+      let round = game.app.mission().unwrap().round();
+      let wrong = *round
+        .current_buttons()
+        .iter()
+        .find(|&&number| number != round.secret)
+        .expect("medium mission offers a wrong choice");
+      assert!(game.app.guess(wrong).is_some());
+      assert!(game.system_back(window, cx));
+      assert!(game.confirm_exit_mission);
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert!(game.system_back(window, cx));
+      assert!(!game.confirm_exit_mission);
       assert!(matches!(game.app.screen, Screen::Playing));
       cx.set_reduce_motion(false);
       game.begin_transition(Screen::Stats, cx);
