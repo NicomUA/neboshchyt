@@ -11,6 +11,7 @@ fn sample_config() -> MissionConfig {
     attempt_budget: Some(15),
     movement: Movement::Continuous,
     time_limit: Some(Duration::from_secs(37)),
+    assault: false,
   }
 }
 
