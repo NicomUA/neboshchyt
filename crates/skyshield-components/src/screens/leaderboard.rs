@@ -1,6 +1,6 @@
 use super::panels::panel_column;
 use crate::controls::segmented::SegmentedControl;
-use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
+use crate::gui_theme::{GuiPalette, accent_soft, border_strong, with_alpha};
 use crate::leaderboard_client::{ApiError, error_message};
 use gpui::{AnyElement, FontWeight, InteractiveElement, ParentElement, Styled, div, px, rgb, rgba};
 use rust_i18n::t;
@@ -73,11 +73,7 @@ pub fn content(
   );
 
   let body = if state.loading && state.data.is_none() {
-    status_card(
-      palette,
-      t!("leaderboard.loading").to_string(),
-      palette.muted,
-    )
+    skeleton_list(palette)
   } else if let Some(err) = &state.error {
     status_card(palette, error_message(err), palette.hot)
   } else if let Some(data) = &state.data
@@ -216,6 +212,39 @@ fn entry_row(palette: GuiPalette, rank: i64, callsign: &str, hits: i64, is_me: b
         .text_color(rgb(palette.warm))
         .child(hits.to_string()),
     )
+}
+
+fn skeleton_list(palette: GuiPalette) -> gpui::Div {
+  let bar = rgba(with_alpha(palette.muted, 48));
+  let border = rgba(border_strong(palette.muted));
+  let widths = [120.0_f32, 160.0, 100.0, 145.0, 115.0, 135.0];
+  let mut list = div().flex().flex_col().gap(px(6.0));
+  for width in widths {
+    list = list.child(
+      div()
+        .min_h(px(48.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(12.0))
+        .border_1()
+        .border_color(border)
+        .border_l(px(4.0))
+        .border_color(bar)
+        .bg(rgb(palette.surface))
+        .flex()
+        .items_center()
+        .gap(px(10.0))
+        .child(div().w(px(30.0)).h(px(16.0)).rounded(px(4.0)).bg(bar))
+        .child(
+          div()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(div().w(px(width)).h(px(14.0)).rounded(px(4.0)).bg(bar)),
+        )
+        .child(div().w(px(36.0)).h(px(16.0)).rounded(px(4.0)).bg(bar)),
+    );
+  }
+  list
 }
 
 fn status_card(palette: GuiPalette, message: String, color: u32) -> gpui::Div {
