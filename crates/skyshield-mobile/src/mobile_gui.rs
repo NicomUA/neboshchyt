@@ -130,8 +130,7 @@ impl MobileSkyShield {
 
     mission_assets::register_font(cx);
     let app = AppState::with_paths(Screen::Splash, None, None);
-    let mut this = Self::with_app(app, window, cx);
-    this.loading = true;
+    let this = Self::build(app, true, window, cx);
     #[cfg(target_os = "android")]
     cx.spawn_in(window, async move |entity, cx| {
       while let Some(event) = crate::back::next().await {
@@ -189,6 +188,10 @@ impl MobileSkyShield {
 
   // Entry point for tests: run against an `AppState` built on explicit paths.
   fn with_app(app: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    Self::build(app, false, window, cx)
+  }
+
+  fn build(app: AppState, loading: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
     if let Some(mode) = appearance_override(app.settings.appearance) {
       Theme::change(mode, None, cx);
     }
@@ -207,7 +210,7 @@ impl MobileSkyShield {
       volume_sliders,
       app,
       feedback: None,
-      loading: false,
+      loading,
       splash_frame: None,
       menu_frame: None,
       toast_scheduled: None,
@@ -265,7 +268,9 @@ impl MobileSkyShield {
     .detach();
     cx.observe_window_activation(window, |this, window, cx| {
       this.app.set_window_active(window.is_window_active());
-      this.app.audio_active(window.is_window_active());
+      if !this.loading {
+        this.app.audio_active(window.is_window_active());
+      }
       cx.notify();
     })
     .detach();
@@ -278,7 +283,9 @@ impl MobileSkyShield {
       }
     })
     .detach();
-    this.app.audio_active(window.is_window_active());
+    if !loading {
+      this.app.audio_active(window.is_window_active());
+    }
     this.app.set_haptic(crate::haptics::play);
     this
   }
