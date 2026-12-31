@@ -436,12 +436,6 @@ pub fn render_dev_screen<V: 'static>(
             )
         }))
         .children(state.code_input.as_ref().map(|code_input| {
-          let copy_button = action_button(
-            "dev-code-copy",
-            "Copy".into(),
-            ActionButtonStyle::compact(palette),
-          )
-          .into_any_element();
           let input_field = gpui_kit::base::input::Input::new(code_input).into_any_element();
           let launch_button = action_button(
             "dev-code-launch",
@@ -460,15 +454,7 @@ pub fn render_dev_screen<V: 'static>(
               "screens::custom_setup::code_section + base::input::Input",
               palette,
             ))
-            .child(code_section(
-              "dev-code-preview",
-              "ABCD-1234-WXYZ".into(),
-              copy_button,
-              input_field,
-              launch_button,
-              false,
-              palette,
-            ))
+            .child(code_section(input_field, launch_button, false, palette))
         }))
         .children(state.message_input.as_ref().map(|message_input| {
           div()

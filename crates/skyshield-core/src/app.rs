@@ -957,7 +957,7 @@ impl AppState {
   pub fn result_progress(&self) -> Option<f32> {
     matches!(
       self.outcome(),
-      Some(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired)
+      Some(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact)
     )
     .then(|| self.result_effect(RESULT_DURATION))
     .flatten()

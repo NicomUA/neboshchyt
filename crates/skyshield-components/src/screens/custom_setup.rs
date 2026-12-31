@@ -1,7 +1,6 @@
 use crate::gui_theme::{GuiPalette, border_strong};
 use gpui::{
-  AnyElement, FontWeight, InteractiveElement, ParentElement, Styled, div, prelude::FluentBuilder,
-  px, rgb, rgba,
+  AnyElement, FontWeight, ParentElement, Styled, div, prelude::FluentBuilder, px, rgb, rgba,
 };
 use rust_i18n::t;
 use skyshield_core::game::mission::MissionConfig;
@@ -10,10 +9,34 @@ pub fn custom_mission_code(config: MissionConfig) -> String {
   skyshield_core::game::daily::encode_mission_code(config, 0)
 }
 
+pub fn copy_code_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
+  use crate::gui_theme::accent_soft;
+  use gpui::{InteractiveElement, svg};
+  const COPY_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>"#;
+  div()
+    .id(id)
+    .size(px(44.0))
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(px(8.0))
+    .border_1()
+    .border_color(rgba(border_strong(palette.accent)))
+    .cursor_pointer()
+    .hover(|s| {
+      s.border_color(rgb(palette.accent))
+        .bg(rgba(accent_soft(palette.accent)))
+    })
+    .child(
+      svg()
+        .data(COPY_SVG)
+        .size(px(18.0))
+        .text_color(rgb(palette.foreground)),
+    )
+}
+
 pub fn code_section(
-  preview_id: &'static str,
-  code: String,
-  copy_button: AnyElement,
   input_field: AnyElement,
   launch_button: AnyElement,
   has_error: bool,
@@ -34,29 +57,6 @@ pub fn code_section(
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(palette.muted))
         .child(t!("code.label").to_string()),
-    )
-    .child(
-      div()
-        .flex()
-        .items_center()
-        .gap(px(8.0))
-        .child(
-          div()
-            .id(preview_id)
-            .flex_1()
-            .min_w(px(0.0))
-            .px(px(12.0))
-            .py(px(8.0))
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(rgba(border_strong(palette.muted)))
-            .bg(rgb(palette.surface))
-            .text_sm()
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(palette.accent))
-            .child(code),
-        )
-        .child(copy_button),
     )
     .child(
       div()

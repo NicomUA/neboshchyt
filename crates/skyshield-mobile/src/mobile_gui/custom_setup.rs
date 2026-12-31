@@ -48,10 +48,30 @@ impl MobileSkyShield {
       .label(t!("custom.start").to_string())
       .on_click(cx.listener(|this, _, _, cx| this.start_custom_game(cx)));
 
+    let share = skyshield_components::screens::custom_setup::copy_code_button(
+      "m-custom-code-generate",
+      palette,
+    )
+    .on_click(cx.listener(move |this, _, _, cx| {
+      let code = skyshield_components::screens::custom_setup::custom_mission_code(config);
+      cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
+      this.show_toast(
+        t!("profile.copied").to_string(),
+        skyshield_components::toast::ToastTone::Success,
+        cx,
+      );
+    }));
+
     panel_scroll("custom-scroll")
       .child(
         panel_column()
-          .child(panel_heading(palette, t!("custom.title").to_string(), back))
+          .child(
+            div()
+              .relative()
+              .w_full()
+              .child(panel_heading(palette, t!("custom.title").to_string(), back))
+              .child(div().absolute().top_0().right_0().child(share)),
+          )
           .children(
             CustomField::ALL
               .into_iter()
@@ -176,18 +196,6 @@ impl MobileSkyShield {
           )
           .child(start)
           .child({
-            let generated_code =
-              skyshield_components::screens::custom_setup::custom_mission_code(config);
-            let copy_code = generated_code.clone();
-            let copy_button = action_button(
-              "m-custom-code-copy",
-              t!("code.copy").to_string(),
-              ActionButtonStyle::compact(palette),
-            )
-            .on_click(cx.listener(move |_, _, _, cx| {
-              cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_code.clone()));
-            }))
-            .into_any_element();
             let input_field =
               gpui_kit::base::input::Input::new(&self.code_input).into_any_element();
             let launch_button = action_button(
@@ -201,9 +209,6 @@ impl MobileSkyShield {
             .on_click(cx.listener(|this, _, _, cx| this.start_by_code(cx)))
             .into_any_element();
             skyshield_components::screens::custom_setup::code_section(
-              "m-custom-code-preview",
-              generated_code,
-              copy_button,
               input_field,
               launch_button,
               self.code_error.is_some(),

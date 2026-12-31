@@ -80,7 +80,7 @@ impl MobileSkyShield {
       .w_full()
       .grid()
       .grid_cols(if wide { 2 } else { 1 })
-      .gap(px(12.0));
+      .gap(px(8.0));
 
     for (index, level) in Level::ALL.into_iter().enumerate() {
       let config = MissionConfig::preset(level);
@@ -185,53 +185,76 @@ impl MobileSkyShield {
       );
     }
 
+    let (stripe, opacity) = reveal(5);
+    let assault_accent = palette.hot;
     cards = cards.child(
-      div().w_full().relative().child(
-        div()
-          .id("mission-assault")
-          .w_full()
-          .min_h(px(64.0))
-          .px(px(16.0))
-          .py(px(12.0))
-          .rounded(px(14.0))
-          .bg(rgb(palette.surface))
-          .border_1()
-          .border_color(rgba(border_subtle(palette.foreground)))
-          .cursor_pointer()
-          .flex()
-          .items_center()
-          .gap(px(14.0))
-          .children(mission_icon(MissionIcon::LastLine, 22.0, palette))
-          .child(
-            div()
-              .flex_1()
-              .min_w_0()
-              .flex()
-              .flex_col()
-              .gap(px(2.0))
-              .child(
-                div()
-                  .text_size(px(15.0))
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.foreground))
-                  .child(t!("level.assault").to_string()),
-              )
-              .child(
-                div()
-                  .text_size(px(12.0))
-                  .text_color(rgb(palette.muted))
-                  .child(t!("level.assault_meta").to_string()),
-              ),
-          )
-          .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
-          .on_click(cx.listener(|this, _, _, cx| {
-            if matches!(this.app.screen, Screen::Splash) {
-              this.finish_transition(cx);
-            }
-            this.app.start_assault(true);
-            cx.notify();
-          })),
-      ),
+      div()
+        .relative()
+        .h(px(mission_assets::MENU_CARD_MAX_HEIGHT))
+        .flex_none()
+        .child(
+          div()
+            .opacity(opacity)
+            .id("mission-assault")
+            .relative()
+            .h_full()
+            .px(px(12.0))
+            .py(px(8.0))
+            .rounded(px(14.0))
+            .border_1()
+            .border_color(rgba(border_strong(assault_accent)))
+            .bg(rgb(palette.surface_elevated))
+            .hover(|s| s.border_color(rgb(assault_accent)))
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .cursor_pointer()
+            .child(
+              div()
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(px(6.0))
+                .rounded(px(14.0))
+                .bg(rgb(assault_accent)),
+            )
+            .children(mission_icon(MissionIcon::Assault, 44.0, palette))
+            .child(
+              div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(15.0))
+                .text_color(rgb(palette.muted))
+                .child(
+                  div()
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(18.0))
+                    .text_color(rgb(palette.foreground))
+                    .child(t!("level.assault").to_string()),
+                )
+                .child(t!("level.assault_meta").to_string()),
+            )
+            .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+            .on_click(cx.listener(|this, _, _, cx| {
+              if matches!(this.app.screen, Screen::Splash) {
+                this.finish_transition(cx);
+              }
+              this.app.start_assault(true);
+              cx.notify();
+            })),
+        )
+        .children((stripe > 0.0 && opacity < 1.0).then(|| {
+          div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .w(px(6.0))
+            .rounded(px(14.0))
+            .bg(rgb(assault_accent))
+            .opacity(stripe * (1.0 - opacity))
+        })),
     );
 
     let today = skyshield_core::game::daily::utc_day_now();

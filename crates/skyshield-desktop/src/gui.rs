@@ -1053,8 +1053,13 @@ impl Render for SkyShieldApp {
 
     // Persistent bottom chrome (links strip + 4-tab nav / wide floating dock) on every
     // screen except Splash and Playing (which covers both active Gameplay and Result).
+    let chrome_screen = self
+      .app
+      .transition
+      .as_ref()
+      .map_or(&self.app.screen, |transition| &transition.target);
     let show_bottom_chrome =
-      !self.app.hint_menu_open() && !matches!(self.app.screen, Screen::Splash | Screen::Playing);
+      !self.app.hint_menu_open() && !matches!(chrome_screen, Screen::Splash | Screen::Playing);
     if show_bottom_chrome {
       let wide = mission_assets::wide_layout(width, height);
       let active_tab = match self.app.screen {

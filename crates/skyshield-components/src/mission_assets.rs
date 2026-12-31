@@ -248,7 +248,9 @@ fn targets_masked(phase: Phase, movement_time: Option<f32>) -> bool {
   movement_time.is_some()
     && !matches!(
       phase,
-      Phase::Finished(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired)
+      Phase::Finished(
+        Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact
+      )
     )
 }
 
@@ -878,7 +880,7 @@ const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
 pub const MENU_BRAND_TOP: f32 = 14.0;
-pub const MENU_CARD_MAX_HEIGHT: f32 = 84.0;
+pub const MENU_CARD_MAX_HEIGHT: f32 = 76.0;
 // Brand block, compact daily card, five full-height mission cards, and section/grid gaps.
 pub const MENU_MIN_HEIGHT: f32 = 218.0 + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
 

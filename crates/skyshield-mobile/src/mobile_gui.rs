@@ -998,9 +998,14 @@ impl Render for MobileSkyShield {
       });
     }
 
+    let chrome_screen = self
+      .app
+      .transition
+      .as_ref()
+      .map_or(&self.app.screen, |transition| &transition.target);
     let show_bottom_chrome = keyboard <= 0.0
       && !self.app.hint_menu_open()
-      && !matches!(self.app.screen, Screen::Splash | Screen::Playing);
+      && !matches!(chrome_screen, Screen::Splash | Screen::Playing);
     let mut app = div()
       .relative()
       .size_full()

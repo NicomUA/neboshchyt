@@ -204,7 +204,7 @@ impl MobileSkyShield {
           Phase::Finished(Outcome::Won) => {
             page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
           }
-          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
+          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact) => {
             page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
           }
           _ => {}

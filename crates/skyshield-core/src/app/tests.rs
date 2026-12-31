@@ -1111,3 +1111,22 @@ fn splash_waits_for_the_first_frame_and_resources() {
   assert!(splash_ready(Some(frame), end, true, false));
   assert!(splash_ready(Some(frame), frame, true, true));
 }
+
+#[test]
+fn assault_impact_reports_result_progress() {
+  let mut app = app();
+  app.start_assault(false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  for step in 0..4 {
+    let secret = app.mission().unwrap().round().secret;
+    let guess = *round(&app)
+      .current_buttons()
+      .iter()
+      .find(|&&n| n != secret)
+      .unwrap();
+    app.guess_at(guess, now + Duration::from_secs(step));
+  }
+  assert_eq!(app.outcome(), Some(Outcome::Impact));
+  assert!(app.result_progress().is_some());
+}
