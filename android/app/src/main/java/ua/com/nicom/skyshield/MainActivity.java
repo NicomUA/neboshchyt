@@ -355,6 +355,7 @@ public final class MainActivity extends GpuiInputActivity {
   }
 
   private int lastImeInsetDp = 0;
+  private int lastNavBarInsetDp = 0;
   private boolean lastImeVisible = false;
 
   // Lay the native surface out behind the system bars so the content rect
@@ -381,6 +382,14 @@ public final class MainActivity extends GpuiInputActivity {
           lastImeInsetDp = imeBottomDp;
           nativeImeInset(imeBottomDp);
         }
+        int navBottomPx = insets.getInsets(
+          android.view.WindowInsets.Type.navigationBars()
+        ).bottom;
+        int navBottomDp = Math.round(navBottomPx / Math.max(density, 1f));
+        if (navBottomDp != lastNavBarInsetDp) {
+          lastNavBarInsetDp = navBottomDp;
+          nativeNavBarInset(navBottomDp);
+        }
         if (lastImeVisible && !imeVisible) {
           notifyKeyboardDismissed();
         }
@@ -396,6 +405,8 @@ public final class MainActivity extends GpuiInputActivity {
   }
 
   private static native void nativeImeInset(int bottomDp);
+
+  private static native void nativeNavBarInset(int bottomDp);
 
   public void setStatusBarStyle(int color, boolean darkBackground) {
     runOnUiThread(() -> {

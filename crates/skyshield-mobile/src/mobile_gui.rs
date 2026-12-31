@@ -748,13 +748,18 @@ fn status_bar_inset() -> f32 {
   }
 }
 
+fn resolve_bottom_inset(reported: f32, nav_bar: f32) -> f32 {
+  reported.max(nav_bar).max(0.0)
+}
+
 fn bottom_inset() -> f32 {
   #[cfg(target_os = "android")]
   {
-    gpui_mobile::android::jni::platform()
+    let reported = gpui_mobile::android::jni::platform()
       .and_then(|platform| platform.primary_window())
       .map(|window| window.safe_area_insets_logical().bottom)
-      .unwrap_or(0.0)
+      .unwrap_or(0.0);
+    resolve_bottom_inset(reported, crate::keyboard::nav_inset())
   }
   #[cfg(target_os = "ios")]
   {

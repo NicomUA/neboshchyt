@@ -28,6 +28,15 @@ fn safe_size_accounts_for_all_insets_and_clamps_to_zero() {
   );
 }
 
+#[test]
+fn resolve_bottom_inset_uses_larger_non_negative_inset() {
+  assert_eq!(super::resolve_bottom_inset(0.0, 48.0), 48.0);
+  assert_eq!(super::resolve_bottom_inset(24.0, 48.0), 48.0);
+  assert_eq!(super::resolve_bottom_inset(56.0, 48.0), 56.0);
+  assert_eq!(super::resolve_bottom_inset(-12.0, -4.0), 0.0);
+  assert_eq!(super::resolve_bottom_inset(0.0, 0.0), 0.0);
+}
+
 #[gpui::test]
 fn feedback_badge_keeps_unsaved_draft_until_discarded(cx: &mut gpui::TestAppContext) {
   use super::{MobileSkyShield, Screen};
