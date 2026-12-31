@@ -303,7 +303,14 @@ impl MobileSkyShield {
           .flex()
           .items_center()
           .justify_center()
-          .children(mission_icon(MissionIcon::Sliders, 15.0, palette)),
+          .child(
+            gpui::svg()
+              .data(include_bytes!(
+                "../../../skyshield-components/assets/neboshchyt/icons/sliders.svg"
+              ))
+              .size(px(15.0))
+              .text_color(rgb(palette.accent)),
+          ),
       )
       .child(
         div()
