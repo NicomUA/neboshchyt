@@ -379,6 +379,45 @@ impl MobileSkyShield {
     )
     .into_any_element()
   }
+
+  pub(super) fn render_exit_mission_modal(
+    &self,
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let button = |id, label: String| action_button(id, label, ActionButtonStyle::compact(palette));
+
+    skyshield_components::controls::confirmation::confirmation_modal(
+      "exit-mission-overlay",
+      palette,
+      t!("quit.title").to_string(),
+      div()
+        .flex()
+        .flex_wrap()
+        .justify_end()
+        .gap(px(8.0))
+        .child(
+          button("exit-mission-cancel", t!("common.cancel").to_string()).on_click(cx.listener(
+            |this, _, _, cx| {
+              this.confirm_exit_mission = false;
+              this.app.resume_gameplay(std::time::Instant::now());
+              cx.notify();
+            },
+          )),
+        )
+        .child(
+          button("exit-mission-confirm", t!("common.quit").to_string())
+            .border_color(rgb(palette.hot))
+            .text_color(rgb(palette.hot))
+            .on_click(cx.listener(|this, _, _, cx| {
+              this.confirm_exit_mission = false;
+              this.show_menu(cx);
+            })),
+        )
+        .into_any_element(),
+    )
+    .into_any_element()
+  }
 }
 
 #[cfg(all(test, feature = "test-support"))]

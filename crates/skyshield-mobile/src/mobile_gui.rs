@@ -84,6 +84,7 @@ pub struct MobileSkyShield {
   time_slider: Entity<gpui_kit::base::slider::SliderState>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
+  confirm_exit_mission: bool,
   profile_form: Option<skyshield_components::screens::profile::ProfileFormState>,
   leaderboard: skyshield_components::screens::leaderboard::LeaderboardViewState,
   code_input: Entity<gpui_kit::base::input::InputState>,
@@ -222,6 +223,7 @@ impl MobileSkyShield {
       movement_picker,
       time_slider,
       confirm_stats_reset: false,
+      confirm_exit_mission: false,
       profile_form: None,
       leaderboard: Default::default(),
       code_input,
@@ -501,6 +503,10 @@ impl MobileSkyShield {
     } else if self.daily_done_modal {
       self.daily_done_modal = false;
       cx.notify();
+    } else if self.confirm_exit_mission {
+      self.confirm_exit_mission = false;
+      self.app.resume_gameplay(Instant::now());
+      cx.notify();
     } else if self.confirm_stats_reset {
       self.confirm_stats_reset = false;
       cx.notify();
@@ -538,7 +544,20 @@ impl MobileSkyShield {
         Screen::Stats | Screen::Profile | Screen::Leaderboard | Screen::CustomSetup(_) => {
           self.show_menu(cx)
         }
-        Screen::Splash | Screen::Menu { .. } | Screen::Playing => return false,
+        Screen::Playing => {
+          if self
+            .app
+            .mission()
+            .is_some_and(|mission| mission.attempts_spent() > 0)
+          {
+            self.confirm_exit_mission = true;
+            self.app.pause_gameplay(Instant::now());
+            cx.notify();
+          } else {
+            self.show_menu(cx);
+          }
+        }
+        Screen::Splash | Screen::Menu { .. } => return false,
       }
     }
     true
@@ -1107,7 +1126,9 @@ impl Render for MobileSkyShield {
       ));
     }
 
-    if self.confirm_stats_reset {
+    if self.confirm_exit_mission {
+      app = app.child(self.render_exit_mission_modal(palette, cx));
+    } else if self.confirm_stats_reset {
       app = app.child(self.render_stats_reset_modal(palette, cx));
     } else if self
       .profile_form

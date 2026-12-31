@@ -1033,6 +1033,16 @@ impl AppState {
     true
   }
 
+  pub fn pause_gameplay(&mut self, now: Instant) {
+    self.pause_mission(now);
+  }
+
+  pub fn resume_gameplay(&mut self, now: Instant) {
+    if self.on_mission_screen() && self.mission_shown && self.tutorial_allows_play() {
+      self.activate_mission(now);
+    }
+  }
+
   pub fn close_hint_menu(&mut self, now: Instant) {
     if !self.hint_menu_open {
       return;
