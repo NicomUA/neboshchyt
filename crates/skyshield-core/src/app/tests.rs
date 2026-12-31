@@ -443,6 +443,7 @@ fn config(target_count: usize, attempt_budget: Option<usize>) -> MissionConfig {
     attempt_budget,
     movement: Movement::Still,
     time_limit: None,
+    assault: false,
   }
 }
 

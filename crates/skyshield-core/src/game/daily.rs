@@ -260,6 +260,7 @@ pub fn decode_mission_code(input: &str) -> Result<(MissionConfig, u64), CodeErro
     attempt_budget: (budget != 0).then_some(usize::from(budget)),
     movement,
     time_limit: (secs != 0).then(|| std::time::Duration::from_secs(u64::from(secs))),
+    assault: false,
   };
   Ok((config, u64::from(seed)))
 }
@@ -316,6 +317,7 @@ mod tests {
       attempt_budget: Some(25),
       movement: Movement::OnMiss,
       time_limit: Some(Duration::from_secs(95)),
+      assault: false,
     };
     let seed = daily_seed(20_816);
     let code = encode_mission_code(config, seed);

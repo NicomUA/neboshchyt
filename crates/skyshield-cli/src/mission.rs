@@ -78,7 +78,9 @@ impl Mission {
     }
     match phase {
       Phase::Finished(Outcome::Won) => Some(Cue::Win),
-      Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => Some(Cue::Fail),
+      Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact) => {
+        Some(Cue::Fail)
+      }
       _ => None,
     }
   }
@@ -118,6 +120,7 @@ impl Mission {
       Phase::Finished(Outcome::Won) => t!("cli.victory").to_string(),
       Phase::Finished(Outcome::AttemptsExhausted) => t!("cli.lost_title").to_string(),
       Phase::Finished(Outcome::TimeExpired) => t!("mission.time_expired").to_string(),
+      Phase::Finished(Outcome::Impact) => t!("mission.impact").to_string(),
       Phase::Finished(_) => t!("loss.badge").to_string(),
       _ => t!("cli.playing_title").to_string(),
     };

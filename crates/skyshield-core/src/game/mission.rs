@@ -32,6 +32,7 @@ pub struct MissionConfig {
   pub attempt_budget: Option<usize>,
   pub movement: Movement,
   pub time_limit: Option<Duration>,
+  pub assault: bool,
 }
 
 impl MissionConfig {
@@ -60,11 +61,29 @@ impl MissionConfig {
       attempt_budget,
       movement,
       time_limit,
+      assault: false,
+    }
+  }
+
+  pub fn assault() -> Self {
+    Self {
+      level: None,
+      min: 1,
+      max: 100,
+      target_count: 3,
+      attempt_budget: None,
+      movement: Movement::OnMiss,
+      time_limit: None,
+      assault: true,
     }
   }
 
   pub fn stat_key(self) -> &'static str {
-    self.level.map_or(CUSTOM_KEY, Level::stat_key)
+    if self.assault {
+      "Assault"
+    } else {
+      self.level.map_or(CUSTOM_KEY, Level::stat_key)
+    }
   }
 }
 
@@ -117,6 +136,7 @@ pub enum Outcome {
   Won,
   AttemptsExhausted,
   TimeExpired,
+  Impact,
   Abandoned,
 }
 
@@ -197,6 +217,16 @@ pub struct MissionState {
   resupply_refund: usize,
   scanned_target: Option<usize>,
   boost_started: Option<Duration>,
+  sector: Option<u8>,
+}
+
+pub fn assault_sector_range(sector: u8) -> (u8, u8) {
+  match sector {
+    4 => (76, 100),
+    3 => (51, 75),
+    2 => (26, 50),
+    _ => (1, 25),
+  }
 }
 
 impl MissionState {
@@ -252,10 +282,14 @@ impl MissionState {
       return Err(ConfigError::TimeLimit);
     }
     let mut rng = StdRng::seed_from_u64(seed);
+    let sector = config.assault.then_some(4u8);
+    let (spawn_min, spawn_max) = sector.map_or((config.min, config.max), assault_sector_range);
     let secrets: Vec<u8> = (0..config.target_count)
-      .map(|_| rng.random_range(config.min..=config.max))
+      .map(|_| rng.random_range(spawn_min..=spawn_max))
       .collect();
-    let round = GameState::with_secret(config.min, config.max, secrets[0], None);
+    let mut round = GameState::with_secret(config.min, config.max, secrets[0], None);
+    round.min_bound = spawn_min;
+    round.max_bound = spawn_max;
     // The visual pool must not change candidate numbers for the same gameplay seed.
     let damage_deck = sample(
       &mut StdRng::seed_from_u64(seed ^ 1),
@@ -294,9 +328,18 @@ impl MissionState {
       resupply_refund: 0,
       scanned_target: None,
       boost_started: None,
+      sector,
     };
     mission.refresh_choices();
     Ok(mission)
+  }
+
+  pub fn sector(&self) -> Option<u8> {
+    self.sector
+  }
+
+  pub fn sector_range(&self) -> Option<(u8, u8)> {
+    self.sector.map(assault_sector_range)
   }
 
   pub fn id(&self) -> u128 {
@@ -435,7 +478,7 @@ impl MissionState {
     {
       return false;
     }
-    if !self.tutorial && matches!(self.config.level, Some(Level::Easy)) {
+    if self.config.assault || (!self.tutorial && matches!(self.config.level, Some(Level::Easy))) {
       return false;
     }
     match hint {
@@ -637,6 +680,23 @@ impl MissionState {
       if self.hit_outcome().is_some() {
         self.stop_clock(now);
       }
+    } else if self.config.assault {
+      match self.sector {
+        Some(1) | None => self.finish(Outcome::Impact, now),
+        Some(s) => {
+          let next_sector = s - 1;
+          self.sector = Some(next_sector);
+          let (lo, hi) = assault_sector_range(next_sector);
+          let new_secret = self.rng.random_range(lo..=hi);
+          self.targets[self.target_index].secret = new_secret;
+          let mut round =
+            GameState::with_secret(self.config.min, self.config.max, new_secret, None);
+          round.min_bound = lo;
+          round.max_bound = hi;
+          self.round = round;
+          self.refresh_choices();
+        }
+      }
     } else if self.attempts_remaining() == Some(0) {
       self.finish(Outcome::AttemptsExhausted, now);
     } else {
@@ -654,12 +714,19 @@ impl MissionState {
       self.finish(outcome, now);
     } else if self.running_since.is_some() {
       self.target_index += 1;
-      self.round = GameState::with_secret(
+      let mut round = GameState::with_secret(
         self.config.min,
         self.config.max,
         self.targets[self.target_index].secret,
         None,
       );
+      if self.config.assault {
+        self.sector = Some(4);
+        let (lo, hi) = assault_sector_range(4);
+        round.min_bound = lo;
+        round.max_bound = hi;
+      }
+      self.round = round;
       self.refresh_choices();
       self.phase = Phase::Playing;
     }

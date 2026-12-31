@@ -708,11 +708,7 @@ pub fn radar_ping_ring(
 }
 
 /// Horizontal radar wave sweeping upward from the bottom across a panel transition.
-pub fn radar_scan_bar(
-  palette: GuiPalette,
-  available: (f32, f32),
-  progress: f32,
-) -> AnyElement {
+pub fn radar_scan_bar(palette: GuiPalette, available: (f32, f32), progress: f32) -> AnyElement {
   let p = ease_out_cubic(progress.clamp(0.0, 1.0));
   let y = available.1 * (1.0 - p);
   let fade = (progress.clamp(0.0, 1.0) * std::f32::consts::PI).sin();

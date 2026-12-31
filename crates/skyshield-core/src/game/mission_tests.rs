@@ -15,6 +15,7 @@ fn exact(target_count: usize, attempt_budget: Option<usize>) -> MissionConfig {
     attempt_budget,
     movement: Movement::Still,
     time_limit: None,
+    assault: false,
   }
 }
 
@@ -384,4 +385,115 @@ fn veteran_kit_allows_two_distinct_hints_and_applies_second_bonus() {
   assert!(mission.use_hint_with(Hint::Shots, unlocks, now));
   assert_eq!(mission.attempt_budget(), Some(15));
   assert_eq!(mission.hints_remaining(unlocks), 0);
+}
+
+#[test]
+fn assault_preset_config_and_stat_key() {
+  let config = MissionConfig::assault();
+  assert!(config.assault);
+  assert_eq!(config.level, None);
+  assert_eq!((config.min, config.max), (1, 100));
+  assert_eq!(config.target_count, 3);
+  assert_eq!(config.attempt_budget, None);
+  assert_eq!(config.movement, Movement::OnMiss);
+  assert_eq!(config.time_limit, None);
+  assert_eq!(config.stat_key(), "Assault");
+}
+
+#[test]
+fn assault_starts_in_outer_sector_and_shifts_inward_on_miss() {
+  let now = Instant::now();
+  let mut mission = MissionState::seeded(MissionConfig::assault(), LIMITS, 11, 0).unwrap();
+  mission.start(now);
+
+  assert_eq!(mission.sector(), Some(4));
+  assert_eq!(mission.sector_range(), Some((76, 100)));
+  assert!((76..=100).contains(&mission.round().secret));
+  assert!(
+    mission
+      .round()
+      .current_buttons()
+      .contains(&mission.round().secret)
+  );
+
+  for (expected_sector, (lo, hi)) in [(3, (51, 75)), (2, (26, 50)), (1, (1, 25))] {
+    let wrong = if mission.round().secret == lo {
+      lo + 1
+    } else {
+      lo
+    };
+    assert_ne!(mission.guess(wrong, now), Some(Feedback::Hit));
+    assert_eq!(mission.phase(), Phase::Playing);
+    assert_eq!(mission.sector(), Some(expected_sector));
+    assert_eq!(mission.sector_range(), Some((lo, hi)));
+    assert!((lo..=hi).contains(&mission.round().secret));
+    assert_eq!(mission.round().min_bound, lo);
+    assert_eq!(mission.round().max_bound, hi);
+    assert!(
+      mission
+        .round()
+        .current_buttons()
+        .contains(&mission.round().secret)
+    );
+  }
+}
+
+#[test]
+fn assault_miss_in_inner_sector_causes_impact() {
+  let now = Instant::now();
+  let mut mission = MissionState::seeded(MissionConfig::assault(), LIMITS, 12, 0).unwrap();
+  mission.start(now);
+
+  for _ in 0..3 {
+    let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+    assert_ne!(mission.guess(wrong, now), Some(Feedback::Hit));
+  }
+  assert_eq!(mission.sector(), Some(1));
+
+  let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+  assert_ne!(mission.guess(wrong, now), Some(Feedback::Hit));
+  assert_eq!(mission.phase(), Phase::Finished(Outcome::Impact));
+}
+
+#[test]
+fn assault_hit_resets_next_target_to_outer_sector() {
+  let now = Instant::now();
+  let mut mission = MissionState::seeded(MissionConfig::assault(), LIMITS, 13, 0).unwrap();
+  mission.start(now);
+
+  let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+  assert_ne!(mission.guess(wrong, now), Some(Feedback::Hit));
+  assert_eq!(mission.sector(), Some(3));
+
+  let secret = mission.round().secret;
+  assert_eq!(mission.guess(secret, now), Some(Feedback::Hit));
+  mission.complete_hit(now);
+
+  assert_eq!(mission.target_index(), 1);
+  assert_eq!(mission.sector(), Some(4));
+  assert_eq!(mission.sector_range(), Some((76, 100)));
+  assert!((76..=100).contains(&mission.round().secret));
+}
+
+#[test]
+fn assault_disables_hints() {
+  let now = Instant::now();
+  let unlocks = HintUnlocks {
+    deep_scan: true,
+    resupply: true,
+    veteran_kit: true,
+  };
+  let mut mission = MissionState::seeded(MissionConfig::assault(), LIMITS, 14, 0).unwrap();
+  mission.start(now);
+
+  for hint in [
+    Hint::Scan,
+    Hint::Time,
+    Hint::Shots,
+    Hint::DeepScan,
+    Hint::Resupply,
+  ] {
+    assert!(!mission.hint_available_with(hint, unlocks));
+    assert!(!mission.use_hint_with(hint, unlocks, now));
+  }
 }
