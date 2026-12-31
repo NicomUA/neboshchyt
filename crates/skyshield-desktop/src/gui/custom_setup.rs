@@ -47,14 +47,18 @@ impl SkyShieldApp {
       .label(t!("custom.start").to_string())
       .on_click(cx.listener(|this, _, window, cx| this.start_custom_game(window, cx)));
 
-    let share = skyshield_components::screens::result::share_button(
+    let share = skyshield_components::screens::custom_setup::copy_code_button(
       "custom-code-generate",
       palette,
-      false,
     )
-    .on_click(cx.listener(move |_, _, _, cx| {
+    .on_click(cx.listener(move |this, _, _, cx| {
       let code = skyshield_components::screens::custom_setup::custom_mission_code(config);
       cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
+      this.show_toast(
+        t!("profile.copied").to_string(),
+        skyshield_components::toast::ToastTone::Success,
+        cx,
+      );
     }));
 
     panel_scroll("custom-scroll")
