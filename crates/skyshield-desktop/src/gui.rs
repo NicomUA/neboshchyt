@@ -1256,11 +1256,11 @@ fn content_in_anim_for(duration: std::time::Duration) -> Animation {
 }
 
 fn content_out_progress(d: f32) -> f32 {
-  ease_in_out((d / 0.6).min(1.0))
+  skyshield_components::gui_theme::content_out_progress(d)
 }
 
 fn content_in_progress(d: f32) -> f32 {
-  ease_in_out(((d - 0.6) / 0.4).max(0.0))
+  skyshield_components::gui_theme::content_in_progress(d)
 }
 
 fn ease_in_out(d: f32) -> f32 {
