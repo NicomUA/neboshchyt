@@ -248,7 +248,9 @@ fn targets_masked(phase: Phase, movement_time: Option<f32>) -> bool {
   movement_time.is_some()
     && !matches!(
       phase,
-      Phase::Finished(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired)
+      Phase::Finished(
+        Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact
+      )
     )
 }
 

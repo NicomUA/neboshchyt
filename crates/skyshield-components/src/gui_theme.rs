@@ -100,6 +100,7 @@ pub enum MissionIcon {
   Patrol,
   Night,
   LastLine,
+  Assault,
   Check,
   #[allow(dead_code)] // Used by the mobile home screen.
   Settings,
@@ -132,7 +133,7 @@ pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option
       MissionIcon::Back => icon!("back"),
       MissionIcon::Tutorial => icon!("tutorial"),
       MissionIcon::Night => icon!("night"),
-      MissionIcon::LastLine => icon!("radar"),
+      MissionIcon::LastLine => include_bytes!("../assets/neboshchyt/icons/last_line.png"),
       MissionIcon::Check => icon!("check"),
       MissionIcon::Settings => icon!("settings"),
       MissionIcon::ChevronRight => icon!("chevron_right"),
@@ -144,6 +145,7 @@ pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option
       MissionIcon::StatWinRate => icon!("stat_win_rate"),
       MissionIcon::Training => include_bytes!("../assets/neboshchyt/icons/training.png"),
       MissionIcon::Patrol => include_bytes!("../assets/neboshchyt/icons/patrol.png"),
+      MissionIcon::Assault => include_bytes!("../assets/neboshchyt/icons/assault.png"),
     };
     Image::from_bytes(ImageFormat::Png, bytes.to_vec())
       .to_image_data(SvgRenderer::new(Arc::new(())))
@@ -175,6 +177,7 @@ pub fn prewarm_icons() {
       MissionIcon::Patrol,
       MissionIcon::Night,
       MissionIcon::LastLine,
+      MissionIcon::Assault,
       MissionIcon::Check,
       MissionIcon::Settings,
       MissionIcon::ChevronRight,

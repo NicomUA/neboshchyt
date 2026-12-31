@@ -205,7 +205,7 @@ impl SkyShieldApp {
           Phase::Finished(Outcome::Won) => {
             page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
           }
-          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
+          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact) => {
             page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
           }
           _ => {}
@@ -312,7 +312,7 @@ impl SkyShieldApp {
     let won = state.won();
     let lost = matches!(
       self.app.outcome(),
-      Some(Outcome::AttemptsExhausted | Outcome::TimeExpired)
+      Some(Outcome::AttemptsExhausted | Outcome::TimeExpired | Outcome::Impact)
     );
     *self.candidate_numbers.borrow_mut() = buttons.to_vec();
     let mut grid = div().w_full().grid().grid_cols(5).gap(px(8.0));

@@ -176,16 +176,14 @@ impl MobileSkyShield {
           )
           .child(start)
           .child({
-            let generated_code =
-              skyshield_components::screens::custom_setup::custom_mission_code(config);
-            let copy_code = generated_code.clone();
-            let copy_button = action_button(
-              "m-custom-code-copy",
-              t!("code.copy").to_string(),
+            let generate_button = action_button(
+              "m-custom-code-generate",
+              t!("code.generate").to_string(),
               ActionButtonStyle::compact(palette),
             )
             .on_click(cx.listener(move |_, _, _, cx| {
-              cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_code.clone()));
+              let code = skyshield_components::screens::custom_setup::custom_mission_code(config);
+              cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
             }))
             .into_any_element();
             let input_field =
@@ -201,9 +199,7 @@ impl MobileSkyShield {
             .on_click(cx.listener(|this, _, _, cx| this.start_by_code(cx)))
             .into_any_element();
             skyshield_components::screens::custom_setup::code_section(
-              "m-custom-code-preview",
-              generated_code,
-              copy_button,
+              generate_button,
               input_field,
               launch_button,
               self.code_error.is_some(),

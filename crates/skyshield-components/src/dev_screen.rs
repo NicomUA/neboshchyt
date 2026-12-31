@@ -461,8 +461,6 @@ pub fn render_dev_screen<V: 'static>(
               palette,
             ))
             .child(code_section(
-              "dev-code-preview",
-              "ABCD-1234-WXYZ".into(),
               copy_button,
               input_field,
               launch_button,

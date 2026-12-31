@@ -1,7 +1,6 @@
 use crate::gui_theme::{GuiPalette, border_strong};
 use gpui::{
-  AnyElement, FontWeight, InteractiveElement, ParentElement, Styled, div, prelude::FluentBuilder,
-  px, rgb, rgba,
+  AnyElement, FontWeight, ParentElement, Styled, div, prelude::FluentBuilder, px, rgb, rgba,
 };
 use rust_i18n::t;
 use skyshield_core::game::mission::MissionConfig;
@@ -11,9 +10,7 @@ pub fn custom_mission_code(config: MissionConfig) -> String {
 }
 
 pub fn code_section(
-  preview_id: &'static str,
-  code: String,
-  copy_button: AnyElement,
+  generate_button: AnyElement,
   input_field: AnyElement,
   launch_button: AnyElement,
   has_error: bool,
@@ -30,33 +27,18 @@ pub fn code_section(
     .gap(px(8.0))
     .child(
       div()
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(palette.muted))
-        .child(t!("code.label").to_string()),
-    )
-    .child(
-      div()
         .flex()
         .items_center()
+        .justify_between()
         .gap(px(8.0))
         .child(
           div()
-            .id(preview_id)
-            .flex_1()
-            .min_w(px(0.0))
-            .px(px(12.0))
-            .py(px(8.0))
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(rgba(border_strong(palette.muted)))
-            .bg(rgb(palette.surface))
-            .text_sm()
+            .text_xs()
             .font_weight(FontWeight::BOLD)
-            .text_color(rgb(palette.accent))
-            .child(code),
+            .text_color(rgb(palette.muted))
+            .child(t!("code.label").to_string()),
         )
-        .child(copy_button),
+        .child(generate_button),
     )
     .child(
       div()
