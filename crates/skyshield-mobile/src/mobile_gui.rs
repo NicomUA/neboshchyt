@@ -544,6 +544,9 @@ impl MobileSkyShield {
         Screen::Stats | Screen::Profile | Screen::Leaderboard | Screen::CustomSetup(_) => {
           self.show_menu(cx)
         }
+        Screen::Playing if self.app.tutorial_step() == Some(TutorialStep::Completed) => {
+          return false;
+        }
         Screen::Playing => {
           if self
             .app
