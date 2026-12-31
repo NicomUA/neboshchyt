@@ -184,7 +184,9 @@ impl SkyShieldApp {
     cx.observe_window_activation(window, |this, window, cx| {
       let active = window.is_window_active();
       this.app.set_window_active(active);
-      this.app.audio_active(active);
+      if !this.loading {
+        this.app.audio_active(active);
+      }
       cx.notify();
     })
     .detach();
