@@ -882,10 +882,15 @@ const BRAND_TITLE_HEIGHT: f32 = 44.0;
 const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
-pub const MENU_BRAND_TOP: f32 = 14.0;
+pub const MENU_BRAND_TOP: f32 = 6.0;
+pub const HOME_HERO_MAX_WIDTH: f32 = 372.0;
+const HOME_HERO_ASPECT: f32 = 720.0 / 396.0;
+const HOME_RADAR_CY_FRAC: f32 = 0.4007;
+const HOME_RADAR_R_FRAC: f32 = 0.2121;
 pub const MENU_CARD_MAX_HEIGHT: f32 = 76.0;
-// Brand block, compact daily card, five full-height mission cards, and section/grid gaps.
-pub const MENU_MIN_HEIGHT: f32 = 218.0 + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
+// Hero block, compact daily card, five full-height mission cards, and section/grid gaps.
+pub const MENU_MIN_HEIGHT: f32 =
+  (HOME_HERO_MAX_WIDTH / HOME_HERO_ASPECT) + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
 
 // Leave room for two columns after viewport padding and mobile safe insets.
 pub const WIDE_MIN_WIDTH: f32 = 720.0;
@@ -905,14 +910,21 @@ pub fn wide_column_center(width: f32) -> f32 {
 #[cfg(test)]
 mod tests;
 
-// The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
-const LOGO_RING_RATIO: f32 = 100.0 / 256.0;
+pub fn home_brand_font_size(title: &str) -> f32 {
+  match title.chars().count() {
+    0..=10 => 26.0,
+    11..=12 => 23.0,
+    _ => 19.0,
+  }
+}
 
 pub fn menu_logo_slot(width: f32) -> (f32, f32, f32) {
+  let hero_w = (width - 24.0).clamp(0.0, HOME_HERO_MAX_WIDTH);
+  let hero_h = hero_w / HOME_HERO_ASPECT;
   (
     width * 0.5,
-    MENU_TOP + MENU_BRAND_TOP + MENU_LOGO * 0.5,
-    MENU_LOGO * LOGO_RING_RATIO,
+    MENU_TOP + MENU_BRAND_TOP + hero_h * HOME_RADAR_CY_FRAC,
+    hero_h * HOME_RADAR_R_FRAC,
   )
 }
 
@@ -1057,6 +1069,358 @@ fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
     ((from + (to - from) * amount).round() as u32) << shift
   };
   channel(16) | channel(8) | channel(0)
+}
+
+const HOME_RADAR_PERIOD_SECS: f32 = 4.2;
+
+// (x_frac, y_frac, warm, period_ms, phase_ms) aligned to the 720x396 operator console wings.
+const CONSOLE_LEDS: [(f32, f32, bool, u64, u64); 10] = [
+  (0.100, 0.818, false, 1500, 0),
+  (0.122, 0.818, true, 2200, 450),
+  (0.335, 0.816, false, 1300, 120),
+  (0.354, 0.816, true, 2000, 700),
+  (0.646, 0.816, true, 1600, 260),
+  (0.665, 0.816, false, 1400, 820),
+  (0.790, 0.818, false, 1750, 310),
+  (0.812, 0.818, false, 2350, 610),
+  (0.875, 0.818, true, 1900, 180),
+  (0.896, 0.848, true, 2500, 940),
+];
+
+fn console_led_lit(index: usize, elapsed: Option<Duration>, period_ms: u64, phase_ms: u64) -> bool {
+  let Some(elapsed) = elapsed else {
+    return index.is_multiple_of(2);
+  };
+  let step = (elapsed.as_millis() as u64 + phase_ms) / period_ms.max(400);
+  let mut x = (index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    ^ step.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x ^= x >> 31;
+  (x % 100) < 58
+}
+
+fn paint_rect(
+  window: &mut Window,
+  x: f32,
+  y: f32,
+  qw: f32,
+  qh: f32,
+  color: impl Into<gpui::Background>,
+) {
+  window.paint_quad(fill(
+    Bounds {
+      origin: point(px(x), px(y)),
+      size: size(px(qw), px(qh)),
+    },
+    color,
+  ));
+}
+
+fn paint_home_hero_overlay(
+  window: &mut Window,
+  bounds: Bounds<gpui_kit::Pixels>,
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  hide_radar: bool,
+) {
+  let ox = f32::from(bounds.origin.x);
+  let oy = f32::from(bounds.origin.y);
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  if w <= 0.0 || h <= 0.0 {
+    return;
+  }
+  let sec = elapsed.map_or(0.0, |d| d.as_secs_f32());
+  let accent = rgb(palette.accent);
+  let warm = rgb(palette.warm);
+  let led_off = rgb(blend_toward(palette.accent, palette.background, 0.2));
+
+  // Subtle CRT corner telemetry bars inside the glass.
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.200,
+    w * 0.036,
+    2.0,
+    accent.opacity(0.32),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.222,
+    w * 0.022,
+    2.0,
+    accent.opacity(0.20),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.562,
+    w * 0.024,
+    2.0,
+    accent.opacity(0.28),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.584,
+    w * 0.015,
+    2.0,
+    accent.opacity(0.18),
+  );
+
+  // Live animated radar inside the CRT screen (hidden during Home <-> Gameplay morph).
+  if !hide_radar {
+    let cx = ox + w * 0.5;
+    let cy = oy + h * HOME_RADAR_CY_FRAC;
+    let r = h * HOME_RADAR_R_FRAC;
+    let sweep = if elapsed.is_some() {
+      (-std::f32::consts::FRAC_PI_4 + (sec / HOME_RADAR_PERIOD_SECS) * std::f32::consts::TAU)
+        .rem_euclid(std::f32::consts::TAU)
+    } else {
+      -std::f32::consts::FRAC_PI_4
+    };
+
+    paint_ring_width(window, cx, cy, r * 0.34, 1.0, accent.opacity(0.34).into());
+    paint_ring_width(window, cx, cy, r * 0.67, 1.0, accent.opacity(0.34).into());
+
+    let mut cross = PathBuilder::stroke(px(1.0));
+    cross.move_to(point(px(cx - r), px(cy)));
+    cross.line_to(point(px(cx + r), px(cy)));
+    cross.move_to(point(px(cx), px(cy - r)));
+    cross.line_to(point(px(cx), px(cy + r)));
+    if let Ok(path) = cross.build() {
+      window.paint_path(path, accent.opacity(0.26));
+    }
+
+    paint_ring_width(window, cx, cy, r, 1.8, accent.into());
+
+    let mut ticks = PathBuilder::stroke(px(1.2));
+    for i in 0..12 {
+      let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+      let (ca, sa) = (a.cos(), a.sin());
+      ticks.move_to(point(px(cx + (r - 2.5) * ca), px(cy + (r - 2.5) * sa)));
+      ticks.line_to(point(px(cx + (r + 1.8) * ca), px(cy + (r + 1.8) * sa)));
+    }
+    if let Ok(path) = ticks.build() {
+      window.paint_path(path, accent);
+    }
+
+    // Phosphor trailing sweep wedge (lags behind the leading line).
+    paint_radar_sweep(
+      window,
+      cx,
+      cy,
+      r - 1.0,
+      sweep - 0.65,
+      accent.opacity(0.18).into(),
+    );
+    paint_radar_sweep(
+      window,
+      cx,
+      cy,
+      r - 1.0,
+      sweep - 0.28,
+      accent.opacity(0.12).into(),
+    );
+
+    let mut beam = PathBuilder::stroke(px(1.5));
+    beam.move_to(point(px(cx), px(cy)));
+    beam.line_to(point(
+      px(cx + (r - 1.0) * sweep.cos()),
+      px(cy + (r - 1.0) * sweep.sin()),
+    ));
+    if let Ok(path) = beam.build() {
+      window.paint_path(path, accent);
+    }
+
+    // Two calm radar blips (1 warm, 1 accent) that flare as the beam crosses them.
+    let blips = [
+      (-0.62_f32, 0.62_f32, true, 3.0_f32),
+      (2.35, 0.56, false, 2.5),
+    ];
+    for (angle, dist, is_warm, sz) in blips {
+      let pulse = if elapsed.is_some() {
+        let diff = (sweep - angle).rem_euclid(std::f32::consts::TAU);
+        (-diff * 1.4).exp().max(0.28)
+      } else {
+        0.95
+      };
+      let bx = cx + angle.cos() * (r * dist);
+      let by = cy + angle.sin() * (r * dist);
+      let col = if is_warm { warm } else { accent };
+      paint_rect(
+        window,
+        bx - sz * 1.1,
+        by - sz * 1.1,
+        sz * 2.2,
+        sz * 2.2,
+        col.opacity(0.24 * pulse),
+      );
+      paint_rect(
+        window,
+        bx - sz * 0.5,
+        by - sz * 0.5,
+        sz,
+        sz,
+        col.opacity(0.35 + 0.65 * pulse),
+      );
+    }
+
+    // Center hub dot.
+    paint_rect(window, cx - 2.5, cy - 2.5, 5.0, 5.0, accent);
+  }
+
+  // Mini-oscilloscope live wave on the left console wing.
+  let osc_x = ox + w * 0.264;
+  let osc_y = oy + h * 0.806;
+  let osc_w = w * 0.046;
+  let osc_h = h * 0.050;
+  let mut wave = PathBuilder::stroke(px(1.2));
+  let samples = 14;
+  for i in 0..=samples {
+    let t = i as f32 / samples as f32;
+    let px_x = osc_x + t * osc_w;
+    let phase = if elapsed.is_some() { sec * 3.2 } else { 0.8 };
+    let px_y = osc_y + osc_h * (0.5 + 0.34 * (t * std::f32::consts::TAU * 1.5 - phase).sin());
+    if i == 0 {
+      wave.move_to(point(px(px_x), px(px_y)));
+    } else {
+      wave.line_to(point(px(px_x), px(px_y)));
+    }
+  }
+  if let Ok(path) = wave.build() {
+    window.paint_path(path, accent.opacity(0.85));
+  }
+
+  // Subtle console wing LED indicators.
+  let led_w = (w * 0.0085).clamp(2.5, 4.0);
+  let led_h = (h * 0.012).clamp(2.0, 3.0);
+  for (i, &(lx, ly, is_warm, period, phase)) in CONSOLE_LEDS.iter().enumerate() {
+    let x = ox + w * lx;
+    let y = oy + h * ly;
+    if console_led_lit(i, elapsed, period, phase) {
+      let col = if is_warm { warm } else { accent };
+      paint_rect(
+        window,
+        x - 1.0,
+        y - 1.0,
+        led_w + 2.0,
+        led_h + 2.0,
+        col.opacity(0.24),
+      );
+      paint_rect(window, x, y, led_w, led_h, col);
+    } else {
+      paint_rect(window, x, y, led_w, led_h, led_off);
+    }
+  }
+
+  // Thin rising pixel steam above the coffee mug on the left wing.
+  let mug_x = ox + w * 0.176;
+  let mug_y = oy + h * 0.848;
+  for i in 0..3 {
+    let cycle = if elapsed.is_some() {
+      (sec * 0.55 + i as f32 * 0.33).fract()
+    } else {
+      0.2 + i as f32 * 0.28
+    };
+    let sy = mug_y - 3.0 - cycle * (h * 0.09);
+    let drift = if elapsed.is_some() {
+      (sec * 2.1 + i as f32 * 2.0).sin() * 2.0
+    } else {
+      (i as f32 - 1.0) * 1.5
+    };
+    let alpha = (1.0 - cycle) * 0.42;
+    if alpha > 0.04 {
+      paint_rect(window, mug_x + drift, sy, 2.0, 2.0, accent.opacity(alpha));
+    }
+  }
+}
+
+pub fn home_operator_hero(
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  hide_radar: bool,
+  opacity: f32,
+) -> AnyElement {
+  static DARK: Sprite = OnceLock::new();
+  static LIGHT: Sprite = OnceLock::new();
+  let is_dark = palette.background < 0x808080;
+  let base = if is_dark {
+    sprite(
+      &DARK,
+      include_bytes!("../assets/neboshchyt/branding/home_operator_dark.png"),
+    )
+  } else {
+    sprite(
+      &LIGHT,
+      include_bytes!("../assets/neboshchyt/branding/home_operator_light.png"),
+    )
+  };
+  let title = skyshield_locales::app_name();
+  let font_size = home_brand_font_size(&title);
+  let plate_bg = if is_dark {
+    blend_toward(palette.surface, palette.background, 0.72)
+  } else {
+    0x0D222D
+  };
+  let plate_fg = if is_dark {
+    palette.foreground
+  } else {
+    0xEEF7F9
+  };
+
+  let marquee = div()
+    .absolute()
+    .top(px(2.0))
+    .left_0()
+    .right_0()
+    .flex()
+    .justify_center()
+    .child(
+      div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(10.0))
+        .py(px(3.0))
+        .rounded(px(3.0))
+        .bg(rgb(plate_bg))
+        .border_2()
+        .border_color(rgb(palette.accent).opacity(0.45))
+        .child(div().size(px(4.0)).bg(rgb(palette.accent)))
+        .child(
+          div()
+            .font_family("Neboshchyt Pixel")
+            .text_size(px(font_size))
+            .line_height(px(font_size + 4.0))
+            .text_color(rgb(plate_fg))
+            .child(title),
+        )
+        .child(div().size(px(4.0)).bg(rgb(palette.accent))),
+    );
+
+  div()
+    .relative()
+    .w_full()
+    .max_w(px(HOME_HERO_MAX_WIDTH))
+    .aspect_ratio(HOME_HERO_ASPECT)
+    .opacity(opacity)
+    .children(base.map(|image| image.size_full()))
+    .child(
+      canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+          paint_home_hero_overlay(window, bounds, palette, elapsed, hide_radar);
+        },
+      )
+      .absolute()
+      .top_0()
+      .left_0()
+      .size_full(),
+    )
+    .child(marquee)
+    .into_any_element()
 }
 
 pub fn home_city(

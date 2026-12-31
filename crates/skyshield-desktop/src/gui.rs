@@ -837,7 +837,7 @@ impl Render for SkyShieldApp {
       if skyshield_core::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
         self
           .app
-          .begin_transition(Screen::Menu { selected: 0 }, !reduced_motion);
+          .begin_transition(Screen::Menu { selected: 0 }, false);
       } else if self.splash_frame.is_none() || !reduced_motion {
         cx.on_next_frame(window, |this, _, cx| {
           this.splash_frame.get_or_insert_with(Instant::now);
