@@ -10,7 +10,6 @@ pub fn custom_mission_code(config: MissionConfig) -> String {
 }
 
 pub fn code_section(
-  generate_button: AnyElement,
   input_field: AnyElement,
   launch_button: AnyElement,
   has_error: bool,
@@ -27,18 +26,10 @@ pub fn code_section(
     .gap(px(8.0))
     .child(
       div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .child(
-          div()
-            .text_xs()
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(palette.muted))
-            .child(t!("code.label").to_string()),
-        )
-        .child(generate_button),
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(palette.muted))
+        .child(t!("code.label").to_string()),
     )
     .child(
       div()
