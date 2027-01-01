@@ -1,5 +1,4 @@
 use super::*;
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use skyshield_components::controls::button::profile_button;
 use skyshield_components::gui_theme::{MissionIcon, mission_icon};
 use skyshield_core::game::mission::MissionConfig;
@@ -463,15 +462,13 @@ impl MobileSkyShield {
       .pt(px(mission_assets::MENU_TOP))
       .pb(px(16.0))
       .child(content);
-    let content = div().flex_1().min_h_0().w_full().flex().flex_col().child(
-      div()
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .w_full()
-        .child(scroll)
-        .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Scrolling)),
-    );
+    let content = div()
+      .flex_1()
+      .min_h_0()
+      .w_full()
+      .flex()
+      .flex_col()
+      .child(div().relative().flex_1().min_h_0().w_full().child(scroll));
     let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => content.into_any_element(),
