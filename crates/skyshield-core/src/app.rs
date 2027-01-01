@@ -242,7 +242,7 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
-pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
+pub const SPLASH_DURATION: Duration = Duration::from_millis(1500);
 pub fn splash_ready(
   first_frame: Option<Instant>,
   now: Instant,

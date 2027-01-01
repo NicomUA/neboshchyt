@@ -2072,9 +2072,9 @@ fn splash_phase(elapsed: Option<Duration>, reduced_motion: bool) -> SplashPhase 
     return SplashPhase::Ready;
   }
   let ms = elapsed.map_or(0, |time| time.as_millis());
-  if ms >= 580 {
+  if ms >= 1200 {
     SplashPhase::Ready
-  } else if ms >= 320 {
+  } else if ms >= 600 {
     SplashPhase::Calibrating
   } else {
     SplashPhase::Initializing
@@ -2100,12 +2100,12 @@ fn paint_splash_radar(
   let ring_in = if reduced_motion {
     1.0
   } else {
-    ease_out_cubic((sec / 0.30).clamp(0.0, 1.0))
+    ease_out_cubic((sec / 0.45).clamp(0.0, 1.0))
   };
   let sweep = if reduced_motion {
     -std::f32::consts::FRAC_PI_4
   } else {
-    (-std::f32::consts::FRAC_PI_2 + (sec / 0.90) * std::f32::consts::TAU)
+    (-std::f32::consts::FRAC_PI_2 + (sec / 1.50) * std::f32::consts::TAU)
       .rem_euclid(std::f32::consts::TAU)
   };
   paint_radar_dial(

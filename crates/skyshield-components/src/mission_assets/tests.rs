@@ -33,15 +33,15 @@ fn flying_brand_ends_at_home_logo_center() {
 fn splash_phase_advances_and_respects_reduced_motion() {
   assert_eq!(splash_phase(None, false), SplashPhase::Initializing);
   assert_eq!(
-    splash_phase(Some(Duration::from_millis(319)), false),
+    splash_phase(Some(Duration::from_millis(599)), false),
     SplashPhase::Initializing
   );
   assert_eq!(
-    splash_phase(Some(Duration::from_millis(320)), false),
+    splash_phase(Some(Duration::from_millis(600)), false),
     SplashPhase::Calibrating
   );
   assert_eq!(
-    splash_phase(Some(Duration::from_millis(580)), false),
+    splash_phase(Some(Duration::from_millis(1200)), false),
     SplashPhase::Ready
   );
   assert_eq!(splash_phase(None, true), SplashPhase::Ready);

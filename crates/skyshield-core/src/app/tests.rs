@@ -1097,7 +1097,7 @@ fn splash_reveals_rows_only_after_the_logo_arrives() {
 
 #[test]
 fn splash_waits_for_the_first_frame_and_resources() {
-  assert_eq!(SPLASH_DURATION, Duration::from_millis(700));
+  assert_eq!(SPLASH_DURATION, Duration::from_millis(1500));
   let frame = Instant::now();
   let end = frame + SPLASH_DURATION;
   assert!(!splash_ready(None, end, true, true));
