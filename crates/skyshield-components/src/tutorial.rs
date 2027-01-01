@@ -477,14 +477,6 @@ struct SpotlightCanvas {
   window_coordinates: bool,
 }
 
-impl IntoElement for SpotlightCanvas {
-  type Element = Self;
-
-  fn into_element(self) -> Self::Element {
-    self
-  }
-}
-
 impl Element for SpotlightCanvas {
   type RequestLayoutState = ();
   type PrepaintState = Option<Option<SpotlightArrow>>;

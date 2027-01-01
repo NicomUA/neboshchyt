@@ -44,7 +44,7 @@ impl SkyShieldApp {
       action_button(
         id,
         label,
-        ActionButtonStyle::modal(palette).full_width(won).grow(!won),
+        ActionButtonStyle::modal(palette).full_width(true),
       )
     };
     let is_daily = mission.is_daily();

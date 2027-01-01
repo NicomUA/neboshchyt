@@ -533,12 +533,17 @@ fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
     let _ = window.draw(cx);
     let accent = rgb(GuiPalette::new(false).accent).into();
     let segment_height = 8.0 * window.scale_factor();
-    let segments = window.painted_quads().into_iter().filter(|quad| {
-      quad.background.as_solid() == Some(accent)
+    let mut segments = Vec::new();
+    for quad in window.painted_quads() {
+      if quad.background.as_solid() == Some(accent)
         && quad.bounds.size.height.0 == segment_height
         && quad.bounds.size.width.0 > 0.0
-    });
-    assert_eq!(segments.count(), 20);
+        && !segments.contains(&quad.bounds)
+      {
+        segments.push(quad.bounds);
+      }
+    }
+    assert_eq!(segments.len(), 20);
   });
 }
 
@@ -1064,12 +1069,18 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
     let edge = window.scale_factor() * MIN_TOUCH_SIZE;
     let background: gpui::Hsla = rgb(GuiPalette::new(false).surface).into();
 
-    let targets = window.painted_quads().into_iter().filter(|quad| {
-      quad.background.as_solid() == Some(background)
+    // gpui 0.3 splits rounded quads into interior + edge strips with identical bounds.
+    let mut targets = Vec::new();
+    for quad in window.painted_quads() {
+      if quad.background.as_solid() == Some(background)
         && quad.bounds.size.width.0 == edge
         && quad.bounds.size.height.0 == edge
-    });
-    assert_eq!(targets.count(), 2 * (CustomField::ALL.len() - 2));
+        && !targets.contains(&quad.bounds)
+      {
+        targets.push(quad.bounds);
+      }
+    }
+    assert_eq!(targets.len(), 2 * (CustomField::ALL.len() - 2));
   });
 }
 

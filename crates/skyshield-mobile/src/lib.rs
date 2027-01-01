@@ -62,7 +62,7 @@ fn android_main(app: android_activity::AndroidApp) {
       gpui_kit::component::theme::ThemeMode::Light
     };
     gpui_kit::component::Theme::change(mode, None, cx);
-    let result = cx.open_window(
+    let window_task = cx.open_window(
       WindowOptions {
         window_bounds: None,
         ..Default::default()
@@ -72,22 +72,25 @@ fn android_main(app: android_activity::AndroidApp) {
         cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))
       },
     );
-    if let Err(error) = result {
-      panic!("failed to open Android game window: {error:#}");
-    }
-    #[cfg(target_os = "android")]
-    if let Some(window) =
-      gpui_mobile::android::jni::platform().and_then(|platform| platform.primary_window())
-    {
-      // Replaces gpui-mobile's hardware-key bridge; the mobile UI has no text input.
-      window.on_key_event(|event| {
-        if event.key_code == 4 && event.action == 1 {
-          back::legacy_key();
-        } else if event.action == 0 {
-          volume::handle_key(event.key_code);
-        }
-      });
-    }
+    cx.spawn(async move |_| {
+      if let Err(error) = window_task.await {
+        panic!("failed to open Android game window: {error:#}");
+      }
+      #[cfg(target_os = "android")]
+      if let Some(window) =
+        gpui_mobile::android::jni::platform().and_then(|platform| platform.primary_window())
+      {
+        // Replaces gpui-mobile's hardware-key bridge; the mobile UI has no text input.
+        window.on_key_event(|event| {
+          if event.key_code == 4 && event.action == 1 {
+            back::legacy_key();
+          } else if event.action == 0 {
+            volume::handle_key(event.key_code);
+          }
+        });
+      }
+    })
+    .detach();
     cx.activate(true);
   });
 
@@ -173,12 +176,11 @@ fn launch_ios_app(cx: &mut App) {
     gpui_kit::component::ThemeMode::Light
   };
   gpui_kit::component::Theme::change(mode, None, cx);
-  if let Err(error) = cx.open_window(WindowOptions::default(), |window, cx| {
+  let window_task = cx.open_window(WindowOptions::default(), |window, cx| {
     let content = cx.new(|cx| mobile_gui::MobileSkyShield::new(window, cx));
     cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))
-  }) {
-    panic!("failed to open iOS game window: {error:#}");
-  }
+  });
+  gpui::TaskExt::detach_and_log_err(window_task, cx);
   IOS_APP.with(|app| *app.borrow_mut() = Some(cx.to_async()));
   cx.activate(true);
 }

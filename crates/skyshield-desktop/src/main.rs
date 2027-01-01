@@ -101,19 +101,23 @@ fn main() {
       }
       // Keep the custom transparent bar, but let AppKit handle title-bar dragging.
       window_options.app_owns_titlebar_drag = false;
-      let window = gpui_kit::open_window(window_options, cx, |window, cx| {
+      let window_task = gpui_kit::open_window(window_options, cx, move |window, cx| {
         cx.new(|cx| {
           let mut app = gui::SkyShieldApp::new(level, window, cx);
           app.set_launch_options(daily, seed);
           app
         })
+      });
+      cx.spawn(async move |cx| {
+        let window = window_task.await.expect("failed to open game window");
+        cx.update(|cx| {
+          // A bare executable launched from a terminal starts behind the terminal;
+          // request foreground activation for the app and window.
+          cx.activate(true);
+          let _ = window.0.update(cx, |_, window, _| window.activate_window());
+        });
       })
-      .expect("failed to open game window");
-
-      // A bare executable launched from a terminal starts behind the terminal;
-      // request foreground activation for the app and window.
-      cx.activate(true);
-      let _ = window.0.update(cx, |_, window, _| window.activate_window());
+      .detach();
     });
 }
 
