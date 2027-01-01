@@ -271,3 +271,21 @@ fn query_system_is_dark(app: &android_activity::AndroidApp) -> Result<bool, jni:
     _ => gpui_mobile::android::jni::query_night_mode_via_jni(),
   })
 }
+
+#[cfg(target_os = "android")]
+pub(crate) fn reset_ime_buffer() {
+  use gpui_mobile::android::jni::{activity, with_env};
+
+  let _ = with_env(|env| {
+    let activity = activity(env)?;
+    let result = env.call_method(
+      &activity,
+      jni::jni_str!("resetInputBuffer"),
+      jni::jni_sig!("()V"),
+      &[],
+    );
+    env.exception_clear();
+    result.map_err(|e| e.to_string())?;
+    Ok(())
+  });
+}

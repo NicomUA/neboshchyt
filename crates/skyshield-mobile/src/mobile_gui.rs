@@ -111,6 +111,8 @@ pub struct MobileSkyShield {
   created_at: std::time::Instant,
   #[cfg(target_os = "android")]
   status_bar_style: Option<(u32, bool)>,
+  #[cfg(target_os = "android")]
+  last_focus: Option<gpui::FocusHandle>,
 }
 
 impl MobileSkyShield {
@@ -260,6 +262,8 @@ impl MobileSkyShield {
       created_at: std::time::Instant::now(),
       #[cfg(target_os = "android")]
       status_bar_style: None,
+      #[cfg(target_os = "android")]
+      last_focus: None,
     };
     #[cfg(target_os = "ios")]
     log::info!(
@@ -834,6 +838,17 @@ impl MobileSkyShield {
 
 impl Render for MobileSkyShield {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    #[cfg(target_os = "android")]
+    {
+      let focused = window.focused(cx);
+      if focused != self.last_focus {
+        let had_focus = self.last_focus.is_some();
+        self.last_focus = focused;
+        if had_focus && self.last_focus.is_some() {
+          crate::reset_ime_buffer();
+        }
+      }
+    }
     if cx.reduce_motion() || self.app.settings.reduced_motion {
       self.finish_transition(cx);
     }

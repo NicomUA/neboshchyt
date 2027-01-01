@@ -83,6 +83,15 @@ public class GpuiInputActivity extends NativeActivity {
         });
     }
 
+    /** Clear the proxy buffer when GPUI focus moves directly between two inputs. */
+    public void resetInputBuffer() {
+        runOnUiThread(() -> {
+            if (input == null) return;
+            input.reset(input.session);
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).restartInput(input);
+        });
+    }
+
     /** Hide the soft keyboard and clear proxy focus when visible. */
     protected boolean hideSoftKeyboard() {
         if (input == null) return false;
