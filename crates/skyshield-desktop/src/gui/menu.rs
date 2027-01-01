@@ -42,6 +42,7 @@ impl SkyShieldApp {
       .items_center()
       .child(mission_assets::home_operator_hero(
         palette,
+        available.0,
         hero_elapsed,
         morphing,
         reveal(0).1,

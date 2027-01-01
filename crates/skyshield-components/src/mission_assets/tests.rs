@@ -215,11 +215,11 @@ fn city_windows_sit_on_their_buildings() {
 
 #[test]
 fn home_brand_font_size_scales_down_for_longer_locales() {
-  assert_eq!(home_brand_font_size("НЕБОЩИТ"), 26.0);
-  assert_eq!(home_brand_font_size("SKY SHIELD"), 26.0);
-  assert_eq!(home_brand_font_size("TARCZA NIEBA"), 23.0);
-  assert_eq!(home_brand_font_size("ESCUDO DEL CIELO"), 19.0);
-  assert_eq!(home_brand_font_size("BOUCLIER DU CIEL"), 19.0);
+  assert_eq!(home_brand_font_size("НЕБОЩИТ"), 22.0);
+  assert_eq!(home_brand_font_size("SKY SHIELD"), 22.0);
+  assert_eq!(home_brand_font_size("TARCZA NIEBA"), 20.0);
+  assert_eq!(home_brand_font_size("ESCUDO DEL CIELO"), 17.0);
+  assert_eq!(home_brand_font_size("BOUCLIER DU CIEL"), 17.0);
 }
 
 #[test]
