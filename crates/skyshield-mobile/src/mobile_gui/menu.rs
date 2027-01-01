@@ -23,7 +23,7 @@ impl MobileSkyShield {
     let profile_btn = div()
       .opacity(reveal(0).1)
       .absolute()
-      .top_0()
+      .top(px(19.0 - mission_assets::MENU_TOP))
       .right_0()
       .child(
         profile_button(
@@ -470,7 +470,7 @@ impl MobileSkyShield {
         .min_h_0()
         .w_full()
         .child(scroll)
-        .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Always)),
+        .child(Scrollbar::vertical(&self.menu_scroll).mode(ScrollbarMode::Scrolling)),
     );
     let fade_duration = self.content_fade_duration();
     match fade {

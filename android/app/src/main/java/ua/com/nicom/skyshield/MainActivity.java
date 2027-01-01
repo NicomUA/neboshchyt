@@ -273,6 +273,23 @@ public final class MainActivity extends GpuiInputActivity {
     });
   }
 
+  public void copyText(String text) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed() || text == null || text.isEmpty()) {
+        return;
+      }
+      try {
+        android.content.ClipboardManager clipboard =
+          (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+          clipboard.setPrimaryClip(ClipData.newPlainText("Sky Shield", text));
+        }
+      } catch (RuntimeException ignored) {
+        // Clipboard access is optional if the system service is unavailable.
+      }
+    });
+  }
+
   // Called from a Rust worker with the exact surface GPUI renders into.
   public byte[] captureFeedbackScreenshot(
     Surface surface,

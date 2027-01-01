@@ -101,6 +101,7 @@ impl MobileSkyShield {
         palette,
       )
       .on_click(cx.listener(move |this, _, _, cx| {
+        let _ = crate::clipboard::copy_text(&code);
         cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
         this.show_toast(
           t!("profile.copied").to_string(),
@@ -140,6 +141,7 @@ impl MobileSkyShield {
         ActionButtonStyle::menu(palette),
       )
       .on_click(cx.listener(move |this, _, _, cx| {
+        let _ = crate::clipboard::copy_text(&key);
         cx.write_to_clipboard(ClipboardItem::new_string(key.clone()));
         this.show_toast(
           t!("profile.copied").to_string(),

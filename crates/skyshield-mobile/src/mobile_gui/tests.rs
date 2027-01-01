@@ -1859,3 +1859,54 @@ fn tutorial_spotlight_tracks_radar_after_resize(cx: &mut gpui::TestAppContext) {
   assert!((f32::from(before.center().x) - 160.0).abs() < 1.0);
   assert!((f32::from(after.center().x) - 180.0).abs() < 1.0);
 }
+
+#[gpui::test]
+fn home_profile_matches_panel_heading_button_top(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, Screen};
+  use gpui::{VisualTestContext, px, size};
+  use skyshield_core::game::mission::MissionConfig;
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("home-profile-align");
+  let viewport = size(px(369.0), px(821.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let app = test_state(settings, stats);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let home_profile = visual.debug_bounds("home-profile").expect("home profile");
+
+  window
+    .update(&mut visual, |game, window, cx| {
+      let config = MissionConfig::preset(skyshield_core::game::Level::Easy);
+      game.movement_picker = MobileSkyShield::movement_picker(config, window, cx);
+      game.time_slider = MobileSkyShield::time_slider(0, cx);
+      game.app.screen = Screen::CustomSetup(config);
+      game.app.transition = None;
+      cx.notify();
+    })
+    .unwrap();
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let custom_copy = visual
+    .debug_bounds("custom-copy-code")
+    .expect("custom copy button");
+
+  assert!(
+    (f32::from(home_profile.top()) - f32::from(custom_copy.top())).abs() < 1.0,
+    "home profile top {:?} should match panel heading button top {:?}",
+    home_profile.top(),
+    custom_copy.top(),
+  );
+  assert!(
+    (f32::from(home_profile.right()) - f32::from(custom_copy.right())).abs() < 1.0,
+    "home profile right {:?} should match panel heading button right {:?}",
+    home_profile.right(),
+    custom_copy.right(),
+  );
+  let _ = std::fs::remove_dir_all(dir);
+}

@@ -52,8 +52,10 @@ impl MobileSkyShield {
       "m-custom-code-generate",
       palette,
     )
+    .debug_selector(|| "custom-copy-code".into())
     .on_click(cx.listener(move |this, _, _, cx| {
       let code = skyshield_components::screens::custom_setup::custom_mission_code(config);
+      let _ = crate::clipboard::copy_text(&code);
       cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
       this.show_toast(
         t!("profile.copied").to_string(),
@@ -70,7 +72,7 @@ impl MobileSkyShield {
               .relative()
               .w_full()
               .child(panel_heading(palette, t!("custom.title").to_string(), back))
-              .child(div().absolute().top_0().right_0().child(share)),
+              .child(div().absolute().top(px(3.0)).right_0().child(share)),
           )
           .children(
             CustomField::ALL
