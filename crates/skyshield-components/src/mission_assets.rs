@@ -881,6 +881,8 @@ const BRAND_GAP: f32 = 12.0;
 const BRAND_TITLE_HEIGHT: f32 = 44.0;
 const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
+const SPLASH_STATUS_GAP: f32 = 8.0;
+const SPLASH_STATUS_HEIGHT: f32 = 18.0;
 pub const MENU_TOP: f32 = 12.0;
 pub const MENU_BRAND_TOP: f32 = 6.0;
 pub const HOME_HERO_MAX_WIDTH: f32 = 372.0;
@@ -926,42 +928,6 @@ pub fn menu_logo_slot(width: f32) -> (f32, f32, f32) {
     MENU_TOP + MENU_BRAND_TOP + hero_h * HOME_RADAR_CY_FRAC,
     hero_h * HOME_RADAR_R_FRAC,
   )
-}
-
-pub fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
-  brand_at_size(palette, if splash { SPLASH_LOGO } else { MENU_LOGO })
-}
-
-fn brand_at_size(palette: GuiPalette, logo_size: f32) -> AnyElement {
-  static DARK: Sprite = OnceLock::new();
-  static LIGHT: Sprite = OnceLock::new();
-  let mark = if palette.background < 0x808080 {
-    sprite(
-      &DARK,
-      include_bytes!("../assets/neboshchyt/branding/radar_dark.png"),
-    )
-  } else {
-    sprite(
-      &LIGHT,
-      include_bytes!("../assets/neboshchyt/branding/radar_light.png"),
-    )
-  };
-  div()
-    .flex()
-    .flex_col()
-    .items_center()
-    .justify_center()
-    .gap(px(BRAND_GAP))
-    .children(mark.map(|image| image.size(px(logo_size))))
-    .child(
-      div()
-        .font_family("Neboshchyt Pixel")
-        .text_size(px(36.0))
-        .line_height(px(BRAND_TITLE_HEIGHT))
-        .text_color(rgb(palette.foreground))
-        .child(skyshield_locales::app_name()),
-    )
-    .into_any_element()
 }
 
 // City silhouette traced from docs/design/final/01_home.png, shared by Splash and Home.
@@ -1189,95 +1155,27 @@ fn paint_home_hero_overlay(
     } else {
       -std::f32::consts::FRAC_PI_4
     };
-
-    paint_ring_width(window, cx, cy, r * 0.34, 1.0, accent.opacity(0.34).into());
-    paint_ring_width(window, cx, cy, r * 0.67, 1.0, accent.opacity(0.34).into());
-
-    let mut cross = PathBuilder::stroke(px(1.0));
-    cross.move_to(point(px(cx - r), px(cy)));
-    cross.line_to(point(px(cx + r), px(cy)));
-    cross.move_to(point(px(cx), px(cy - r)));
-    cross.line_to(point(px(cx), px(cy + r)));
-    if let Ok(path) = cross.build() {
-      window.paint_path(path, accent.opacity(0.26));
-    }
-
-    paint_ring_width(window, cx, cy, r, 1.8, accent.into());
-
-    let mut ticks = PathBuilder::stroke(px(1.2));
-    for i in 0..12 {
-      let a = (i as f32 / 12.0) * std::f32::consts::TAU;
-      let (ca, sa) = (a.cos(), a.sin());
-      ticks.move_to(point(px(cx + (r - 2.5) * ca), px(cy + (r - 2.5) * sa)));
-      ticks.line_to(point(px(cx + (r + 1.8) * ca), px(cy + (r + 1.8) * sa)));
-    }
-    if let Ok(path) = ticks.build() {
-      window.paint_path(path, accent);
-    }
-
-    // Phosphor trailing sweep wedge (lags behind the leading line).
-    paint_radar_sweep(
+    paint_radar_dial(
       window,
-      cx,
-      cy,
-      r - 1.0,
-      sweep - 0.65,
-      accent.opacity(0.18).into(),
+      RadarDial {
+        cx,
+        cy,
+        full_r: r,
+        ring_in: 1.0,
+        sweep,
+        accent,
+        warm,
+        sec: elapsed.map(|_| sec),
+        outer_width: 1.8,
+        tick_width: 1.2,
+        tick_in: 2.5,
+        tick_out: 1.8,
+        beam_width: 1.5,
+        hub_size: 5.0,
+        halo: true,
+        blips: [(-0.62, 0.62, true, 3.0, 0.0), (2.35, 0.56, false, 2.5, 0.0)],
+      },
     );
-    paint_radar_sweep(
-      window,
-      cx,
-      cy,
-      r - 1.0,
-      sweep - 0.28,
-      accent.opacity(0.12).into(),
-    );
-
-    let mut beam = PathBuilder::stroke(px(1.5));
-    beam.move_to(point(px(cx), px(cy)));
-    beam.line_to(point(
-      px(cx + (r - 1.0) * sweep.cos()),
-      px(cy + (r - 1.0) * sweep.sin()),
-    ));
-    if let Ok(path) = beam.build() {
-      window.paint_path(path, accent);
-    }
-
-    // Two calm radar blips (1 warm, 1 accent) that flare as the beam crosses them.
-    let blips = [
-      (-0.62_f32, 0.62_f32, true, 3.0_f32),
-      (2.35, 0.56, false, 2.5),
-    ];
-    for (angle, dist, is_warm, sz) in blips {
-      let pulse = if elapsed.is_some() {
-        let diff = (sweep - angle).rem_euclid(std::f32::consts::TAU);
-        (-diff * 1.4).exp().max(0.28)
-      } else {
-        0.95
-      };
-      let bx = cx + angle.cos() * (r * dist);
-      let by = cy + angle.sin() * (r * dist);
-      let col = if is_warm { warm } else { accent };
-      paint_rect(
-        window,
-        bx - sz * 1.1,
-        by - sz * 1.1,
-        sz * 2.2,
-        sz * 2.2,
-        col.opacity(0.24 * pulse),
-      );
-      paint_rect(
-        window,
-        bx - sz * 0.5,
-        by - sz * 0.5,
-        sz,
-        sz,
-        col.opacity(0.35 + 0.65 * pulse),
-      );
-    }
-
-    // Center hub dot.
-    paint_rect(window, cx - 2.5, cy - 2.5, 5.0, 5.0, accent);
   }
 
   // Mini-oscilloscope live wave on the left console wing.
@@ -1961,9 +1859,186 @@ fn flying_brand_center(width: f32, _height: f32, _progress: f32) -> f32 {
   width * 0.5
 }
 
+struct RadarDial {
+  cx: f32,
+  cy: f32,
+  full_r: f32,
+  ring_in: f32,
+  sweep: f32,
+  accent: gpui::Rgba,
+  warm: gpui::Rgba,
+  sec: Option<f32>,
+  outer_width: f32,
+  tick_width: f32,
+  tick_in: f32,
+  tick_out: f32,
+  beam_width: f32,
+  hub_size: f32,
+  halo: bool,
+  blips: [(f32, f32, bool, f32, f32); 2],
+}
+
+fn paint_radar_dial(window: &mut Window, dial: RadarDial) {
+  let RadarDial {
+    cx,
+    cy,
+    full_r,
+    ring_in,
+    sweep,
+    accent,
+    warm,
+    sec,
+    outer_width,
+    tick_width,
+    tick_in,
+    tick_out,
+    beam_width,
+    hub_size,
+    halo,
+    blips,
+  } = dial;
+  let r = full_r * (0.28 + 0.72 * ring_in);
+
+  paint_radar_sweep(
+    window,
+    cx,
+    cy,
+    r - 1.0,
+    sweep - 0.65,
+    accent.opacity(0.18).into(),
+  );
+  paint_radar_sweep(
+    window,
+    cx,
+    cy,
+    r - 1.0,
+    sweep - 0.28,
+    accent.opacity(0.12).into(),
+  );
+
+  let mut cross = PathBuilder::stroke(px(1.0));
+  cross.move_to(point(px(cx - full_r * ring_in), px(cy)));
+  cross.line_to(point(px(cx + full_r * ring_in), px(cy)));
+  cross.move_to(point(px(cx), px(cy - full_r * ring_in)));
+  cross.line_to(point(px(cx), px(cy + full_r * ring_in)));
+  if let Ok(path) = cross.build() {
+    window.paint_path(path, accent.opacity(0.32 * ring_in));
+  }
+
+  paint_ring_width(window, cx, cy, r * 0.34, 1.0, accent.opacity(0.36).into());
+  paint_ring_width(window, cx, cy, r * 0.67, 1.0, accent.opacity(0.36).into());
+  paint_ring_width(window, cx, cy, r, outer_width, accent.into());
+
+  let mut ticks = PathBuilder::stroke(px(tick_width));
+  for i in 0..12 {
+    let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+    let (ca, sa) = (a.cos(), a.sin());
+    ticks.move_to(point(
+      px(cx + (r - tick_in) * ca),
+      px(cy + (r - tick_in) * sa),
+    ));
+    ticks.line_to(point(
+      px(cx + (r + tick_out) * ca),
+      px(cy + (r + tick_out) * sa),
+    ));
+  }
+  if let Ok(path) = ticks.build() {
+    window.paint_path(path, accent);
+  }
+
+  let mut beam = PathBuilder::stroke(px(beam_width));
+  beam.move_to(point(px(cx), px(cy)));
+  beam.line_to(point(
+    px(cx + (r - 1.0) * sweep.cos()),
+    px(cy + (r - 1.0) * sweep.sin()),
+  ));
+  if let Ok(path) = beam.build() {
+    window.paint_path(path, accent);
+  }
+
+  for (angle, dist, is_warm, sz, show_at) in blips {
+    if sec.is_some_and(|s| s < show_at) {
+      continue;
+    }
+    let pulse = sec.map_or(0.95, |_| {
+      let diff = (sweep - angle).rem_euclid(std::f32::consts::TAU);
+      (-diff * 1.2).exp().max(0.32)
+    });
+    let bx = cx + angle.cos() * (full_r * dist);
+    let by = cy + angle.sin() * (full_r * dist);
+    let col = if is_warm { warm } else { accent };
+    if halo {
+      paint_rect(
+        window,
+        bx - sz * 1.1,
+        by - sz * 1.1,
+        sz * 2.2,
+        sz * 2.2,
+        col.opacity(0.24 * pulse),
+      );
+    }
+    paint_rect(
+      window,
+      bx - sz * 0.5,
+      by - sz * 0.5,
+      sz,
+      sz,
+      col.opacity(if halo { 0.35 + 0.65 * pulse } else { pulse }),
+    );
+  }
+
+  paint_rect(
+    window,
+    cx - hub_size * 0.5,
+    cy - hub_size * 0.5,
+    hub_size,
+    hub_size,
+    accent,
+  );
+}
+
+fn splash_brand(
+  palette: GuiPalette,
+  logo_size: f32,
+  elapsed: Option<Duration>,
+  reduced_motion: bool,
+) -> AnyElement {
+  div()
+    .flex()
+    .flex_col()
+    .items_center()
+    .gap(px(BRAND_GAP))
+    .child(
+      div().size(px(logo_size)).child(
+        canvas(
+          |_, _, _| (),
+          move |bounds, _, window, _| {
+            paint_splash_radar(window, bounds, palette, elapsed, reduced_motion);
+          },
+        )
+        .size_full(),
+      ),
+    )
+    .child(
+      div()
+        .font_family("Neboshchyt Pixel")
+        .text_size(px(36.0))
+        .line_height(px(BRAND_TITLE_HEIGHT))
+        .text_color(rgb(palette.foreground))
+        .child(skyshield_locales::app_name()),
+    )
+    .into_any_element()
+}
+
 pub fn flying_brand(palette: GuiPalette, progress: f32, (width, height): (f32, f32)) -> AnyElement {
   let remaining = 1.0 - progress;
-  let splash_height = SPLASH_LOGO + BRAND_GAP + BRAND_TITLE_HEIGHT + LOADING_GAP + LOADING_HEIGHT;
+  let splash_height = SPLASH_LOGO
+    + BRAND_GAP
+    + BRAND_TITLE_HEIGHT
+    + LOADING_GAP
+    + LOADING_HEIGHT
+    + SPLASH_STATUS_GAP
+    + SPLASH_STATUS_HEIGHT;
   div()
     .absolute()
     .top(gpui_kit::relative(0.5 * remaining))
@@ -1976,11 +2051,122 @@ pub fn flying_brand(palette: GuiPalette, progress: f32, (width, height): (f32, f
     .w_full()
     .flex()
     .justify_center()
-    .child(brand_at_size(
+    .child(splash_brand(
       palette,
       MENU_LOGO + (SPLASH_LOGO - MENU_LOGO) * remaining,
+      None,
+      true,
     ))
     .into_any_element()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SplashPhase {
+  Initializing,
+  Calibrating,
+  Ready,
+}
+
+fn splash_phase(elapsed: Option<Duration>, reduced_motion: bool) -> SplashPhase {
+  if reduced_motion {
+    return SplashPhase::Ready;
+  }
+  let ms = elapsed.map_or(0, |time| time.as_millis());
+  if ms >= 1200 {
+    SplashPhase::Ready
+  } else if ms >= 600 {
+    SplashPhase::Calibrating
+  } else {
+    SplashPhase::Initializing
+  }
+}
+
+fn paint_splash_radar(
+  window: &mut Window,
+  bounds: Bounds<gpui_kit::Pixels>,
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  reduced_motion: bool,
+) {
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  if w <= 0.0 || h <= 0.0 {
+    return;
+  }
+  let cx = f32::from(bounds.origin.x) + w * 0.5;
+  let cy = f32::from(bounds.origin.y) + h * 0.5;
+  let full_r = w.min(h) * 0.45;
+  let sec = elapsed.map_or(0.0, |time| time.as_secs_f32());
+  let ring_in = if reduced_motion {
+    1.0
+  } else {
+    ease_out_cubic((sec / 0.45).clamp(0.0, 1.0))
+  };
+  let sweep = if reduced_motion {
+    -std::f32::consts::FRAC_PI_4
+  } else {
+    (-std::f32::consts::FRAC_PI_2 + (sec / 1.50) * std::f32::consts::TAU)
+      .rem_euclid(std::f32::consts::TAU)
+  };
+  paint_radar_dial(
+    window,
+    RadarDial {
+      cx,
+      cy,
+      full_r,
+      ring_in,
+      sweep,
+      accent: rgb(palette.accent),
+      warm: rgb(palette.warm),
+      sec: (!reduced_motion).then_some(sec),
+      outer_width: 2.2,
+      tick_width: 1.8,
+      tick_in: 4.5,
+      tick_out: 2.2,
+      beam_width: 2.0,
+      hub_size: 7.0,
+      halo: false,
+      blips: [
+        (-0.52, 0.56, true, 5.0, 0.16),
+        (2.32, 0.64, false, 4.0, 0.36),
+      ],
+    },
+  );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn tick_splash_and_menu<V: 'static>(
+  app: &mut skyshield_core::app::AppState,
+  splash_frame: Option<Instant>,
+  menu_frame: &mut Option<Instant>,
+  now: Instant,
+  loaded: bool,
+  reduced_motion: bool,
+  window: &mut Window,
+  cx: &mut gpui::Context<V>,
+  splash_frame_mut: impl Fn(&mut V) -> &mut Option<Instant> + 'static,
+) {
+  if matches!(app.screen, skyshield_core::app::Screen::Splash) && app.transition.is_none() {
+    if skyshield_core::app::splash_ready(splash_frame, now, loaded, reduced_motion) {
+      app.begin_transition(skyshield_core::app::Screen::Menu { selected: 0 }, false);
+    } else if splash_frame.is_none() || !reduced_motion {
+      cx.on_next_frame(window, move |this, _, cx| {
+        splash_frame_mut(this).get_or_insert_with(Instant::now);
+        cx.notify();
+      });
+      window.request_animation_frame();
+    }
+  }
+  let menu_on_screen = matches!(app.screen, skyshield_core::app::Screen::Menu { .. });
+  if menu_on_screen {
+    menu_frame.get_or_insert(now);
+  } else {
+    *menu_frame = None;
+  }
+  if menu_on_screen && !reduced_motion && app.transition.is_none() {
+    cx.on_next_frame(window, |_, _, cx| cx.notify());
+    window.request_animation_frame();
+  }
 }
 
 pub fn splash(
@@ -1990,8 +2176,15 @@ pub fn splash(
   flying: bool,
   reduced_motion: bool,
 ) -> AnyElement {
+  let phase = splash_phase(elapsed, reduced_motion);
+  let ready = phase == SplashPhase::Ready;
   let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
   let city_elapsed = (!reduced_motion).then(|| elapsed.unwrap_or(Duration::ZERO));
+  let status_label = match phase {
+    SplashPhase::Initializing => t!("splash.initializing"),
+    SplashPhase::Calibrating => t!("splash.calibrating"),
+    SplashPhase::Ready => t!("splash.ready"),
+  };
 
   div()
     .relative()
@@ -2013,21 +2206,42 @@ pub fn splash(
         .child(
           div()
             .opacity(if flying { 0.0 } else { 1.0 })
-            .child(brand(palette, true)),
+            .child(splash_brand(palette, SPLASH_LOGO, elapsed, reduced_motion)),
         )
-        .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
-          let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
-            0 => 1.0,
-            1 => 0.7,
-            2 => 0.45,
-            _ => 0.22,
-          });
+        .child(
           div()
-            .w(px(12.0))
-            .h(px(LOADING_HEIGHT))
-            .rounded(px(2.0))
-            .bg(rgb(palette.accent).opacity(opacity))
-        }))),
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(SPLASH_STATUS_GAP))
+            .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
+              let (color, opacity) = if ready {
+                (palette.win, 1.0)
+              } else {
+                let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
+                  0 => 1.0,
+                  1 => 0.72,
+                  2 => 0.44,
+                  _ => 0.22,
+                });
+                (palette.accent, opacity)
+              };
+              div()
+                .w(px(12.0))
+                .h(px(LOADING_HEIGHT))
+                .rounded(px(2.0))
+                .bg(rgb(color).opacity(opacity))
+            })))
+            .child(
+              div()
+                .h(px(SPLASH_STATUS_HEIGHT))
+                .flex()
+                .items_center()
+                .text_size(px(13.0))
+                .text_color(rgb(if ready { palette.win } else { palette.muted }))
+                .child(status_label.to_string()),
+            ),
+        ),
     )
     .into_any_element()
 }

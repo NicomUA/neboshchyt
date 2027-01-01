@@ -122,6 +122,7 @@ pub fn render_dev_screen<V: 'static>(
   right_pad: f32,
   cx: &mut Context<V>,
   on_close: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
+  on_replay_splash: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
   toasts_mut: impl Fn(&mut V) -> &mut ToastQueue + Copy + 'static,
   state_mut: impl Fn(&mut V) -> &mut DevScreenState + Copy + 'static,
 ) -> AnyElement {
@@ -236,6 +237,18 @@ pub fn render_dev_screen<V: 'static>(
     .flex_col()
     .gap(px(14.0))
     .pb(px(16.0))
+    .child(
+      section("Screens", palette)
+        .child(subgroup("mission_assets::splash", palette))
+        .child(
+          div().flex().flex_wrap().gap(px(8.0)).child(
+            action_button("dev-replay-splash", "Replay splash".into(), neutral())
+              .on_click(cx.listener(move |this, _, window, cx| {
+                on_replay_splash(this, window, cx);
+              })),
+          ),
+        ),
+    )
     .child(
       section("Toasts", palette)
         .child(subgroup(

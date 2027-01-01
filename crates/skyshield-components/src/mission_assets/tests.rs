@@ -30,6 +30,24 @@ fn flying_brand_ends_at_home_logo_center() {
 }
 
 #[test]
+fn splash_phase_advances_and_respects_reduced_motion() {
+  assert_eq!(splash_phase(None, false), SplashPhase::Initializing);
+  assert_eq!(
+    splash_phase(Some(Duration::from_millis(599)), false),
+    SplashPhase::Initializing
+  );
+  assert_eq!(
+    splash_phase(Some(Duration::from_millis(600)), false),
+    SplashPhase::Calibrating
+  );
+  assert_eq!(
+    splash_phase(Some(Duration::from_millis(1200)), false),
+    SplashPhase::Ready
+  );
+  assert_eq!(splash_phase(None, true), SplashPhase::Ready);
+}
+
+#[test]
 fn target_zones_split_inclusive_ranges_evenly_from_the_center() {
   assert_eq!(
     (1..=10).map(|n| target_zone(1, 10, n)).collect::<Vec<_>>(),
