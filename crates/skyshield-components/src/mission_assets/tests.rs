@@ -212,3 +212,24 @@ fn city_windows_sit_on_their_buildings() {
     }
   }
 }
+
+#[test]
+fn home_brand_font_size_scales_down_for_longer_locales() {
+  assert_eq!(home_brand_font_size("НЕБОЩИТ"), 22.0);
+  assert_eq!(home_brand_font_size("SKY SHIELD"), 22.0);
+  assert_eq!(home_brand_font_size("TARCZA NIEBA"), 20.0);
+  assert_eq!(home_brand_font_size("ESCUDO DEL CIELO"), 17.0);
+  assert_eq!(home_brand_font_size("BOUCLIER DU CIEL"), 17.0);
+}
+
+#[test]
+fn menu_logo_slot_tracks_crt_radar_center_and_clamps_on_wide_screens() {
+  let (cx_narrow, cy_narrow, r_narrow) = menu_logo_slot(360.0);
+  let (cx_wide, cy_wide, r_wide) = menu_logo_slot(960.0);
+  assert_eq!(cx_narrow, 180.0);
+  assert_eq!(cx_wide, 480.0);
+  assert!(r_narrow > 35.0 && r_narrow < r_wide);
+  assert!(cy_narrow > MENU_TOP + MENU_BRAND_TOP);
+  assert_eq!(cy_wide, menu_logo_slot(1200.0).1);
+  assert_eq!(r_wide, menu_logo_slot(1200.0).2);
+}

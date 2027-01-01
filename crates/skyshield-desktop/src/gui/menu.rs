@@ -21,38 +21,33 @@ impl SkyShieldApp {
     let (_, quick_opacity) = reveal(0);
 
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
-    let city_elapsed = (!reduced_motion).then(|| {
+    let hero_elapsed = (!reduced_motion).then(|| {
       self
         .menu_frame
         .map_or(Duration::ZERO, |frame| frame.elapsed())
     });
+    let morphing = self
+      .app
+      .transition
+      .as_ref()
+      .is_some_and(|trans| trans.is_morph(&self.app.screen));
     let wide = mission_assets::wide_layout(available.0, available.1);
     let brand = div()
       .relative()
       .flex_none()
-      .min_h(px(218.0))
+      .w_full()
       .pt(px(mission_assets::MENU_BRAND_TOP))
-      .pb(px(40.0))
+      .mb(px(-2.0))
       .flex()
       .flex_col()
       .items_center()
-      .child(mission_assets::home_city(
+      .child(mission_assets::home_operator_hero(
         palette,
-        city_elapsed,
-        0.0,
+        available.0,
+        hero_elapsed,
+        morphing,
         reveal(0).1,
-      ))
-      .child(
-        div()
-          .opacity(
-            if intro.is_some_and(|transition| transition.splash_flight() < 1.0) {
-              0.0
-            } else {
-              1.0
-            },
-          )
-          .child(mission_assets::brand(palette, false)),
-      );
+      ));
     let mut cards = div()
       .w_full()
       .grid()

@@ -882,10 +882,15 @@ const BRAND_TITLE_HEIGHT: f32 = 44.0;
 const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
-pub const MENU_BRAND_TOP: f32 = 14.0;
+pub const MENU_BRAND_TOP: f32 = 6.0;
+pub const HOME_HERO_MAX_WIDTH: f32 = 372.0;
+const HOME_HERO_ASPECT: f32 = 720.0 / 396.0;
+const HOME_RADAR_CY_FRAC: f32 = 0.4007;
+const HOME_RADAR_R_FRAC: f32 = 0.2121;
 pub const MENU_CARD_MAX_HEIGHT: f32 = 76.0;
-// Brand block, compact daily card, five full-height mission cards, and section/grid gaps.
-pub const MENU_MIN_HEIGHT: f32 = 218.0 + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
+// Hero block, compact daily card, five full-height mission cards, and section/grid gaps.
+pub const MENU_MIN_HEIGHT: f32 =
+  (HOME_HERO_MAX_WIDTH / HOME_HERO_ASPECT) + 44.0 + 5.0 * MENU_CARD_MAX_HEIGHT + 6.0 * 12.0;
 
 // Leave room for two columns after viewport padding and mobile safe insets.
 pub const WIDE_MIN_WIDTH: f32 = 720.0;
@@ -905,14 +910,21 @@ pub fn wide_column_center(width: f32) -> f32 {
 #[cfg(test)]
 mod tests;
 
-// The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
-const LOGO_RING_RATIO: f32 = 100.0 / 256.0;
+pub fn home_brand_font_size(title: &str) -> f32 {
+  match title.chars().count() {
+    0..=10 => 22.0,
+    11..=12 => 20.0,
+    _ => 17.0,
+  }
+}
 
 pub fn menu_logo_slot(width: f32) -> (f32, f32, f32) {
+  let hero_w = (width - 24.0).clamp(0.0, HOME_HERO_MAX_WIDTH);
+  let hero_h = hero_w / HOME_HERO_ASPECT;
   (
     width * 0.5,
-    MENU_TOP + MENU_BRAND_TOP + MENU_LOGO * 0.5,
-    MENU_LOGO * LOGO_RING_RATIO,
+    MENU_TOP + MENU_BRAND_TOP + hero_h * HOME_RADAR_CY_FRAC,
+    hero_h * HOME_RADAR_R_FRAC,
   )
 }
 
@@ -1057,6 +1069,718 @@ fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
     ((from + (to - from) * amount).round() as u32) << shift
   };
   channel(16) | channel(8) | channel(0)
+}
+
+const HOME_RADAR_PERIOD_SECS: f32 = 4.2;
+
+// (x_frac, y_frac, warm, period_ms, phase_ms) aligned to the 720x396 operator console wings.
+const CONSOLE_LEDS: [(f32, f32, bool, u64, u64); 10] = [
+  (0.100, 0.818, false, 1500, 0),
+  (0.122, 0.818, true, 2200, 450),
+  (0.335, 0.816, false, 1300, 120),
+  (0.354, 0.816, true, 2000, 700),
+  (0.646, 0.816, true, 1600, 260),
+  (0.665, 0.816, false, 1400, 820),
+  (0.790, 0.818, false, 1750, 310),
+  (0.812, 0.818, false, 2350, 610),
+  (0.875, 0.818, true, 1900, 180),
+  (0.896, 0.848, true, 2500, 940),
+];
+
+fn console_led_lit(index: usize, elapsed: Option<Duration>, period_ms: u64, phase_ms: u64) -> bool {
+  let Some(elapsed) = elapsed else {
+    return index.is_multiple_of(2);
+  };
+  let step = (elapsed.as_millis() as u64 + phase_ms) / period_ms.max(400);
+  let mut x = (index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    ^ step.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x ^= x >> 31;
+  (x % 100) < 58
+}
+
+fn paint_rect(
+  window: &mut Window,
+  x: f32,
+  y: f32,
+  qw: f32,
+  qh: f32,
+  color: impl Into<gpui::Background>,
+) {
+  window.paint_quad(fill(
+    Bounds {
+      origin: point(px(x), px(y)),
+      size: size(px(qw), px(qh)),
+    },
+    color,
+  ));
+}
+
+fn paint_home_hero_overlay(
+  window: &mut Window,
+  bounds: Bounds<gpui_kit::Pixels>,
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  hide_radar: bool,
+) {
+  let ox = f32::from(bounds.origin.x);
+  let oy = f32::from(bounds.origin.y);
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  if w <= 0.0 || h <= 0.0 {
+    return;
+  }
+  let sec = elapsed.map_or(0.0, |d| d.as_secs_f32());
+  let is_dark = palette.background < 0x808080;
+  let accent = rgb(if is_dark {
+    palette.accent
+  } else {
+    blend_toward(0xFFFFFF, palette.accent, 0.65)
+  });
+  let warm = rgb(if is_dark {
+    palette.warm
+  } else {
+    blend_toward(0xFFFFFF, palette.warm, 0.72)
+  });
+  let led_off = rgb(blend_toward(palette.accent, palette.background, 0.2));
+
+  // Subtle CRT corner telemetry bars inside the glass.
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.200,
+    w * 0.036,
+    2.0,
+    accent.opacity(0.32),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.222,
+    w * 0.022,
+    2.0,
+    accent.opacity(0.20),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.562,
+    w * 0.024,
+    2.0,
+    accent.opacity(0.28),
+  );
+  paint_rect(
+    window,
+    ox + w * 0.352,
+    oy + h * 0.584,
+    w * 0.015,
+    2.0,
+    accent.opacity(0.18),
+  );
+
+  // Live animated radar inside the CRT screen (hidden during Home <-> Gameplay morph).
+  if !hide_radar {
+    let cx = ox + w * 0.5;
+    let cy = oy + h * HOME_RADAR_CY_FRAC;
+    let r = h * HOME_RADAR_R_FRAC;
+    let sweep = if elapsed.is_some() {
+      (-std::f32::consts::FRAC_PI_4 + (sec / HOME_RADAR_PERIOD_SECS) * std::f32::consts::TAU)
+        .rem_euclid(std::f32::consts::TAU)
+    } else {
+      -std::f32::consts::FRAC_PI_4
+    };
+
+    paint_ring_width(window, cx, cy, r * 0.34, 1.0, accent.opacity(0.34).into());
+    paint_ring_width(window, cx, cy, r * 0.67, 1.0, accent.opacity(0.34).into());
+
+    let mut cross = PathBuilder::stroke(px(1.0));
+    cross.move_to(point(px(cx - r), px(cy)));
+    cross.line_to(point(px(cx + r), px(cy)));
+    cross.move_to(point(px(cx), px(cy - r)));
+    cross.line_to(point(px(cx), px(cy + r)));
+    if let Ok(path) = cross.build() {
+      window.paint_path(path, accent.opacity(0.26));
+    }
+
+    paint_ring_width(window, cx, cy, r, 1.8, accent.into());
+
+    let mut ticks = PathBuilder::stroke(px(1.2));
+    for i in 0..12 {
+      let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+      let (ca, sa) = (a.cos(), a.sin());
+      ticks.move_to(point(px(cx + (r - 2.5) * ca), px(cy + (r - 2.5) * sa)));
+      ticks.line_to(point(px(cx + (r + 1.8) * ca), px(cy + (r + 1.8) * sa)));
+    }
+    if let Ok(path) = ticks.build() {
+      window.paint_path(path, accent);
+    }
+
+    // Phosphor trailing sweep wedge (lags behind the leading line).
+    paint_radar_sweep(
+      window,
+      cx,
+      cy,
+      r - 1.0,
+      sweep - 0.65,
+      accent.opacity(0.18).into(),
+    );
+    paint_radar_sweep(
+      window,
+      cx,
+      cy,
+      r - 1.0,
+      sweep - 0.28,
+      accent.opacity(0.12).into(),
+    );
+
+    let mut beam = PathBuilder::stroke(px(1.5));
+    beam.move_to(point(px(cx), px(cy)));
+    beam.line_to(point(
+      px(cx + (r - 1.0) * sweep.cos()),
+      px(cy + (r - 1.0) * sweep.sin()),
+    ));
+    if let Ok(path) = beam.build() {
+      window.paint_path(path, accent);
+    }
+
+    // Two calm radar blips (1 warm, 1 accent) that flare as the beam crosses them.
+    let blips = [
+      (-0.62_f32, 0.62_f32, true, 3.0_f32),
+      (2.35, 0.56, false, 2.5),
+    ];
+    for (angle, dist, is_warm, sz) in blips {
+      let pulse = if elapsed.is_some() {
+        let diff = (sweep - angle).rem_euclid(std::f32::consts::TAU);
+        (-diff * 1.4).exp().max(0.28)
+      } else {
+        0.95
+      };
+      let bx = cx + angle.cos() * (r * dist);
+      let by = cy + angle.sin() * (r * dist);
+      let col = if is_warm { warm } else { accent };
+      paint_rect(
+        window,
+        bx - sz * 1.1,
+        by - sz * 1.1,
+        sz * 2.2,
+        sz * 2.2,
+        col.opacity(0.24 * pulse),
+      );
+      paint_rect(
+        window,
+        bx - sz * 0.5,
+        by - sz * 0.5,
+        sz,
+        sz,
+        col.opacity(0.35 + 0.65 * pulse),
+      );
+    }
+
+    // Center hub dot.
+    paint_rect(window, cx - 2.5, cy - 2.5, 5.0, 5.0, accent);
+  }
+
+  // Mini-oscilloscope live wave on the left console wing.
+  let osc_x = ox + w * 0.264;
+  let osc_y = oy + h * 0.806;
+  let osc_w = w * 0.046;
+  let osc_h = h * 0.050;
+  let mut wave = PathBuilder::stroke(px(1.2));
+  let samples = 14;
+  for i in 0..=samples {
+    let t = i as f32 / samples as f32;
+    let px_x = osc_x + t * osc_w;
+    let phase = if elapsed.is_some() { sec * 3.2 } else { 0.8 };
+    let px_y = osc_y + osc_h * (0.5 + 0.34 * (t * std::f32::consts::TAU * 1.5 - phase).sin());
+    if i == 0 {
+      wave.move_to(point(px(px_x), px(px_y)));
+    } else {
+      wave.line_to(point(px(px_x), px(px_y)));
+    }
+  }
+  if let Ok(path) = wave.build() {
+    window.paint_path(path, accent.opacity(0.85));
+  }
+
+  // Subtle console wing LED indicators.
+  let led_w = (w * 0.0085).clamp(2.5, 4.0);
+  let led_h = (h * 0.012).clamp(2.0, 3.0);
+  for (i, &(lx, ly, is_warm, period, phase)) in CONSOLE_LEDS.iter().enumerate() {
+    let x = ox + w * lx;
+    let y = oy + h * ly;
+    if console_led_lit(i, elapsed, period, phase) {
+      let col = if is_warm { warm } else { accent };
+      paint_rect(
+        window,
+        x - 1.0,
+        y - 1.0,
+        led_w + 2.0,
+        led_h + 2.0,
+        col.opacity(0.24),
+      );
+      paint_rect(window, x, y, led_w, led_h, col);
+    } else {
+      paint_rect(window, x, y, led_w, led_h, led_off);
+    }
+  }
+
+  // Thin rising pixel steam above the coffee mug on the left wing.
+  let mug_x = ox + w * 0.176;
+  let mug_y = oy + h * 0.848;
+  for i in 0..3 {
+    let cycle = if elapsed.is_some() {
+      (sec * 0.55 + i as f32 * 0.33).fract()
+    } else {
+      0.2 + i as f32 * 0.28
+    };
+    let sy = mug_y - 3.0 - cycle * (h * 0.09);
+    let drift = if elapsed.is_some() {
+      (sec * 2.1 + i as f32 * 2.0).sin() * 2.0
+    } else {
+      (i as f32 - 1.0) * 1.5
+    };
+    let alpha = (1.0 - cycle) * 0.42;
+    if alpha > 0.04 {
+      paint_rect(window, mug_x + drift, sy, 2.0, 2.0, accent.opacity(alpha));
+    }
+  }
+}
+
+fn paint_home_hero_wings(
+  window: &mut Window,
+  bounds: Bounds<gpui_kit::Pixels>,
+  center_width: f32,
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+) {
+  let ox = f32::from(bounds.origin.x);
+  let oy = f32::from(bounds.origin.y);
+  let total_w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  let wing_w = (total_w - center_width) * 0.5;
+  if wing_w < 18.0 || h <= 0.0 {
+    return;
+  }
+
+  let is_dark = palette.background < 0x808080;
+  let (bezel_outer, bezel_mid, bezel_hi, panel_dark, desk_top, desk_lip, desk_base) = if is_dark {
+    (
+      rgb(0x1C242A),
+      rgb(0x2A343A),
+      rgb(0x404E56),
+      rgb(0x12181D),
+      rgb(0x343E44),
+      rgb(0x262E34),
+      rgb(0x181E23),
+    )
+  } else {
+    (
+      rgb(0x526A75),
+      rgb(0x738E9A),
+      rgb(0x9CB5BF),
+      rgb(0x637E8A),
+      rgb(0x8FA9B4),
+      rgb(0x77929E),
+      rgb(0x4E6671),
+    )
+  };
+  let screen_bg = rgb(0x0B1217);
+  let accent = rgb(if is_dark {
+    palette.accent
+  } else {
+    blend_toward(0xFFFFFF, palette.accent, 0.65)
+  });
+  let warm = rgb(if is_dark {
+    palette.warm
+  } else {
+    blend_toward(0xFFFFFF, palette.warm, 0.72)
+  });
+  let accent_dim = accent.opacity(0.32);
+  let led_off = rgb(blend_toward(palette.accent, palette.background, 0.22));
+  let sec = elapsed.map_or(0.0, |d| d.as_secs_f32());
+
+  // Align wing desk heights to the 720x396 center PNG desk profile.
+  let desk_top_y = oy + h * 0.770;
+  let desk_mid_y = oy + h * 0.900;
+  let desk_bot_y = oy + h;
+  let desk_upper_h = (desk_mid_y - desk_top_y).max(8.0);
+  let desk_lower_h = (desk_bot_y - desk_mid_y).max(6.0);
+  // Tuck inner wing edges beneath the feathered outer 5% of the center PNG.
+  let overlap = center_width * 0.075;
+
+  for is_left in [true, false] {
+    let x0 = if is_left {
+      ox
+    } else {
+      ox + total_w - wing_w - overlap
+    };
+    let w = wing_w + overlap;
+    let x1 = x0 + w;
+
+    // Upper sloped console body and crisp end-cap flush with mission cards.
+    paint_rect(
+      window,
+      x0 + 2.0,
+      desk_top_y,
+      w - 4.0,
+      desk_upper_h,
+      panel_dark,
+    );
+    paint_rect(window, x0 + 2.0, desk_top_y, w - 4.0, 2.0, bezel_hi);
+    // Lower wrist-rest surface with crisp bottom trim aligned to the hero bottom edge.
+    paint_rect(window, x0, desk_mid_y, w, desk_lower_h, desk_lip);
+    paint_rect(window, x0 + 1.0, desk_mid_y, w - 2.0, 2.0, desk_top);
+    paint_rect(window, x0, desk_bot_y - 2.0, w, 2.0, desk_base);
+    paint_rect(window, x0, desk_bot_y - 1.0, w, 1.0, bezel_outer);
+    if is_left {
+      paint_rect(window, x0, desk_mid_y, 2.0, desk_lower_h, bezel_outer);
+      paint_rect(
+        window,
+        x0 + 1.0,
+        desk_top_y + 2.0,
+        3.0,
+        desk_upper_h - 2.0,
+        bezel_outer,
+      );
+    } else {
+      paint_rect(window, x1 - 2.0, desk_mid_y, 2.0, desk_lower_h, bezel_outer);
+      paint_rect(
+        window,
+        x1 - 4.0,
+        desk_top_y + 2.0,
+        3.0,
+        desk_upper_h - 2.0,
+        bezel_outer,
+      );
+    }
+
+    // Visible wing span outside the center PNG overlap.
+    let vis_x0 = if is_left {
+      ox + 6.0
+    } else {
+      ox + total_w - wing_w + 4.0
+    };
+    let vis_w = (wing_w - 10.0).max(0.0);
+    if vis_w >= 48.0 {
+      let mid_x = vis_x0 + vis_w * 0.52;
+      paint_rect(
+        window,
+        mid_x,
+        desk_top_y + 2.0,
+        2.0,
+        desk_bot_y - desk_top_y - 5.0,
+        bezel_outer,
+      );
+
+      // Console wing LEDs + switches.
+      let led_start = if is_left { mid_x + 8.0 } else { vis_x0 + 8.0 };
+      let led_span = (vis_w * 0.40).min(64.0);
+      let step_x = (led_span / 4.0).max(10.0);
+      for j in 0..4 {
+        let lx = led_start + j as f32 * step_x;
+        let idx = usize::from(!is_left) * 4 + j + 20;
+        let lit = console_led_lit(idx, elapsed, 1500 + j as u64 * 280, j as u64 * 210);
+        let col = if (is_left && j == 3) || (!is_left && j == 1) {
+          warm
+        } else {
+          accent
+        };
+        paint_rect(
+          window,
+          lx,
+          desk_top_y + 6.0,
+          4.0,
+          3.0,
+          if lit { col } else { led_off },
+        );
+        paint_rect(window, lx - 1.0, desk_top_y + 13.0, 6.0, 4.0, bezel_mid);
+      }
+
+      // Recessed telemetry sub-panel on the outer half of each wing.
+      let (sx0, sw) = if is_left {
+        (vis_x0 + 6.0, (mid_x - vis_x0 - 12.0).max(20.0))
+      } else {
+        (mid_x + 8.0, (vis_x0 + vis_w - mid_x - 14.0).max(20.0))
+      };
+      let sy0 = desk_top_y + 5.0;
+      let sh = (desk_upper_h - 9.0).max(10.0);
+      paint_rect(window, sx0 - 1.0, sy0 - 1.0, sw + 2.0, sh + 2.0, bezel_mid);
+      paint_rect(window, sx0, sy0, sw, sh, screen_bg);
+      if is_left {
+        let count = ((sw - 6.0) / 5.0).floor().clamp(4.0, 12.0) as usize;
+        for i in 0..count {
+          let phase = i as f32 * 0.9 + if elapsed.is_some() { sec * 2.2 } else { 0.4 };
+          let frac = 0.28 + 0.62 * (0.5 + 0.5 * phase.sin());
+          let bh = (sh - 3.0) * frac;
+          let bx = sx0 + 3.0 + i as f32 * 5.0;
+          paint_rect(window, bx, sy0 + sh - 1.0 - bh, 3.0, bh, accent_dim);
+          paint_rect(
+            window,
+            bx,
+            sy0 + sh - 1.0 - bh,
+            3.0,
+            2.0,
+            if i == count / 3 { warm } else { accent },
+          );
+        }
+      } else {
+        for (row, base_frac) in [0.74_f32, 0.48, 0.62].into_iter().enumerate() {
+          let ry = sy0 + 3.0 + row as f32 * ((sh - 5.0) / 3.0);
+          paint_rect(window, sx0 + 3.0, ry, sw - 6.0, 2.0, accent.opacity(0.14));
+          let wobble = if elapsed.is_some() {
+            (sec * (1.4 + row as f32 * 0.5) + row as f32).sin() * 0.12
+          } else {
+            0.0
+          };
+          let bw = ((sw - 6.0) * (base_frac + wobble).clamp(0.15, 0.95)).max(4.0);
+          paint_rect(
+            window,
+            sx0 + 3.0,
+            ry,
+            bw,
+            2.0,
+            if row == 1 { warm } else { accent },
+          );
+        }
+      }
+    }
+
+    // Medium flanking telemetry monitors (~42% of hero height) when there is room.
+    if wing_w >= 88.0 {
+      let mw = (wing_w - 28.0).clamp(72.0, 150.0);
+      let mh = (h * 0.42).clamp(62.0, 92.0);
+      let mx0 = if is_left {
+        ox + (wing_w - mw) * 0.5
+      } else {
+        ox + total_w - wing_w + (wing_w - mw) * 0.5
+      };
+      let my1 = desk_top_y - 5.0;
+      let my0 = my1 - mh;
+      let mcx = mx0 + mw * 0.5;
+
+      // Monitor stand + stepped pixel bezel.
+      paint_rect(window, mcx - 14.0, my1, 28.0, 5.0, bezel_outer);
+      paint_rect(window, mx0 + 3.0, my0, mw - 6.0, mh, bezel_outer);
+      paint_rect(window, mx0, my0 + 3.0, mw, mh - 6.0, bezel_outer);
+      paint_rect(window, mx0 + 4.0, my0 + 2.0, mw - 8.0, mh - 4.0, bezel_mid);
+      paint_rect(window, mx0 + 6.0, my0 + 2.0, mw - 12.0, 2.0, bezel_hi);
+
+      // Dark CRT screen glass + power LEDs on lower bezel.
+      let sx0 = mx0 + 7.0;
+      let sy0 = my0 + 7.0;
+      let sw = mw - 14.0;
+      let sh = mh - 16.0;
+      paint_rect(window, sx0, sy0, sw, sh, screen_bg);
+      paint_rect(window, mx0 + mw - 18.0, my1 - 5.0, 4.0, 2.0, accent);
+      paint_rect(window, mx0 + mw - 12.0, my1 - 5.0, 4.0, 2.0, warm);
+
+      if is_left {
+        // Left monitor: telemetry header dashes + live breathing spectrum bars.
+        paint_rect(
+          window,
+          sx0 + 5.0,
+          sy0 + 5.0,
+          sw * 0.30,
+          2.0,
+          accent.opacity(0.35),
+        );
+        paint_rect(
+          window,
+          sx0 + 5.0,
+          sy0 + 9.0,
+          sw * 0.18,
+          2.0,
+          accent.opacity(0.22),
+        );
+        let count = ((sw - 12.0) / 8.0).floor().clamp(6.0, 14.0) as usize;
+        let bar_step = (sw - 12.0) / count as f32;
+        let bar_w = (bar_step - 3.0).clamp(3.0, 5.0);
+        let max_bh = (sh - 20.0).max(12.0);
+        for i in 0..count {
+          let phase = i as f32 * 0.78 + if elapsed.is_some() { sec * 1.9 } else { 0.6 };
+          let wave = 0.5 + 0.5 * phase.sin();
+          let wave2 =
+            0.5 + 0.5 * (i as f32 * 1.45 - if elapsed.is_some() { sec * 1.1 } else { 0.2 }).cos();
+          let frac = (0.20 + 0.76 * (0.65 * wave + 0.35 * wave2)).clamp(0.15, 0.96);
+          let bh = max_bh * frac;
+          let bx = sx0 + 6.0 + i as f32 * bar_step;
+          let by = sy0 + sh - 5.0 - bh;
+          paint_rect(window, bx, by, bar_w, bh, accent_dim);
+          paint_rect(
+            window,
+            bx,
+            by,
+            bar_w,
+            2.5,
+            if i == count / 3 { warm } else { accent },
+          );
+        }
+      } else {
+        // Right monitor: subtle tactical grid + live waveform + 2 target blips.
+        let grid_col = accent.opacity(0.12);
+        for row in 1..4 {
+          let gy = sy0 + sh * (row as f32 / 4.0);
+          paint_rect(window, sx0 + 4.0, gy, sw - 8.0, 1.0, grid_col);
+        }
+        for col in 1..5 {
+          let gx = sx0 + sw * (col as f32 / 5.0);
+          paint_rect(window, gx, sy0 + 4.0, 1.0, sh - 8.0, grid_col);
+        }
+        let mut trace = PathBuilder::stroke(px(1.6));
+        let samples = 24;
+        let phase = if elapsed.is_some() { sec * 2.4 } else { 0.5 };
+        for i in 0..=samples {
+          let t = i as f32 / samples as f32;
+          let px_x = sx0 + 5.0 + t * (sw - 10.0);
+          let px_y = sy0 + sh * (0.5 + 0.24 * (t * std::f32::consts::TAU * 1.6 - phase).sin());
+          if i == 0 {
+            trace.move_to(point(px(px_x), px(px_y)));
+          } else {
+            trace.line_to(point(px(px_x), px(px_y)));
+          }
+        }
+        if let Ok(path) = trace.build() {
+          window.paint_path(path, accent.opacity(0.9));
+        }
+        let pulse = if elapsed.is_some() {
+          0.55 + 0.45 * (sec * 2.6).sin().abs()
+        } else {
+          0.9
+        };
+        paint_rect(
+          window,
+          sx0 + sw * 0.24,
+          sy0 + sh * 0.28,
+          4.0,
+          4.0,
+          warm.opacity(pulse),
+        );
+        paint_rect(
+          window,
+          sx0 + sw * 0.74,
+          sy0 + sh * 0.66,
+          4.0,
+          4.0,
+          accent.opacity(0.55 + 0.45 * (1.0 - pulse)),
+        );
+      }
+    }
+  }
+}
+
+pub fn home_operator_hero(
+  palette: GuiPalette,
+  available_width: f32,
+  elapsed: Option<Duration>,
+  hide_radar: bool,
+  opacity: f32,
+) -> AnyElement {
+  static DARK: Sprite = OnceLock::new();
+  static LIGHT: Sprite = OnceLock::new();
+  let is_dark = palette.background < 0x808080;
+  let base = if is_dark {
+    sprite(
+      &DARK,
+      include_bytes!("../assets/neboshchyt/branding/home_operator_dark.png"),
+    )
+  } else {
+    sprite(
+      &LIGHT,
+      include_bytes!("../assets/neboshchyt/branding/home_operator_light.png"),
+    )
+  };
+  let hero_w = (available_width - 24.0).clamp(240.0, HOME_HERO_MAX_WIDTH);
+  let hero_h = hero_w / HOME_HERO_ASPECT;
+  let title = skyshield_locales::app_name();
+  let font_size = home_brand_font_size(&title);
+  let plate_bg = if is_dark {
+    blend_toward(palette.surface, palette.background, 0.72)
+  } else {
+    0x0D222D
+  };
+  let plate_fg = if is_dark {
+    palette.foreground
+  } else {
+    0xEEF7F9
+  };
+  let marquee_accent = if is_dark {
+    palette.accent
+  } else {
+    blend_toward(0xFFFFFF, palette.accent, 0.65)
+  };
+
+  let marquee = div()
+    .absolute()
+    .top(px(hero_h * 0.02))
+    .left_0()
+    .right_0()
+    .flex()
+    .justify_center()
+    .child(
+      div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(9.0))
+        .py(px(2.0))
+        .rounded(px(3.0))
+        .bg(rgb(plate_bg))
+        .border_1()
+        .border_color(rgb(marquee_accent).opacity(0.65))
+        .child(div().size(px(3.5)).bg(rgb(marquee_accent)))
+        .child(
+          div()
+            .font_family("Neboshchyt Pixel")
+            .text_size(px(font_size))
+            .line_height(px(font_size + 2.0))
+            .text_color(rgb(plate_fg))
+            .child(title),
+        )
+        .child(div().size(px(3.5)).bg(rgb(marquee_accent))),
+    );
+
+  let center = div()
+    .relative()
+    .w(px(hero_w))
+    .h(px(hero_h))
+    .flex_none()
+    .children(base.map(|image| image.size_full()))
+    .child(
+      canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+          paint_home_hero_overlay(window, bounds, palette, elapsed, hide_radar);
+        },
+      )
+      .absolute()
+      .top_0()
+      .left_0()
+      .size_full(),
+    )
+    .child(marquee);
+
+  div()
+    .relative()
+    .w_full()
+    .h(px(hero_h))
+    .flex_none()
+    .flex()
+    .justify_center()
+    .opacity(opacity)
+    .child(
+      canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+          paint_home_hero_wings(window, bounds, hero_w, palette, elapsed);
+        },
+      )
+      .absolute()
+      .top_0()
+      .left_0()
+      .size_full(),
+    )
+    .child(center)
+    .into_any_element()
 }
 
 pub fn home_city(
