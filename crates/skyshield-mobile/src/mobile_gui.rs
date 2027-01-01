@@ -111,6 +111,8 @@ pub struct MobileSkyShield {
   created_at: std::time::Instant,
   #[cfg(target_os = "android")]
   status_bar_style: Option<(u32, bool)>,
+  last_focus: Option<gpui::FocusHandle>,
+  last_input_focused: bool,
 }
 
 impl MobileSkyShield {
@@ -260,6 +262,8 @@ impl MobileSkyShield {
       created_at: std::time::Instant::now(),
       #[cfg(target_os = "android")]
       status_bar_style: None,
+      last_focus: None,
+      last_input_focused: false,
     };
     #[cfg(target_os = "ios")]
     log::info!(
@@ -834,6 +838,25 @@ impl MobileSkyShield {
 
 impl Render for MobileSkyShield {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    let focused = window.focused(cx);
+    if focused != self.last_focus {
+      use gpui::Focusable as _;
+      let was_input = self.last_input_focused;
+      let input_focused = self.code_input.focus_handle(cx).is_focused(window)
+        || self
+          .feedback
+          .as_ref()
+          .is_some_and(|screen| screen.read(cx).has_focused_input(window, cx))
+        || self
+          .profile_form
+          .as_ref()
+          .is_some_and(|form| form.has_focused_input(window, cx));
+      self.last_focus = focused;
+      self.last_input_focused = input_focused;
+      if was_input || input_focused {
+        crate::sync_ime_focus(was_input, input_focused);
+      }
+    }
     if cx.reduce_motion() || self.app.settings.reduced_motion {
       self.finish_transition(cx);
     }

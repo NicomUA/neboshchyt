@@ -271,3 +271,47 @@ fn query_system_is_dark(app: &android_activity::AndroidApp) -> Result<bool, jni:
     _ => gpui_mobile::android::jni::query_night_mode_via_jni(),
   })
 }
+
+/// Sync platform IME state when GPUI focus changes.
+///
+/// Android handles show/hide via `gpui-mobile` (`FocusGained`/`FocusLost`), but
+/// direct handoff between two inputs skips those events so we clear `InputProxy`.
+/// iOS does not wire `text_input_state_changed` in `gpui-mobile`, so we drive
+/// `show_keyboard`/`hide_keyboard` here and cycle them on handoff to reset UIKit's
+/// suggestion buffer.
+pub(crate) fn sync_ime_focus(switched_between_inputs: bool, input_focused: bool) {
+  #[cfg(target_os = "android")]
+  {
+    if switched_between_inputs && input_focused {
+      use gpui_mobile::android::jni::{activity, with_env};
+
+      let _ = with_env(|env| {
+        let activity = activity(env)?;
+        let result = env.call_method(
+          &activity,
+          jni::jni_str!("resetInputBuffer"),
+          jni::jni_sig!("()V"),
+          &[],
+        );
+        env.exception_clear();
+        result.map_err(|e| e.to_string())?;
+        Ok(())
+      });
+    }
+  }
+  #[cfg(target_os = "ios")]
+  {
+    if input_focused {
+      if switched_between_inputs {
+        gpui_mobile::hide_keyboard();
+      }
+      gpui_mobile::show_keyboard();
+    } else if switched_between_inputs {
+      gpui_mobile::hide_keyboard();
+    }
+  }
+  #[cfg(not(any(target_os = "android", target_os = "ios")))]
+  {
+    let _ = (switched_between_inputs, input_focused);
+  }
+}

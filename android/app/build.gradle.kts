@@ -62,12 +62,9 @@ android {
       } else {
         signingConfigs.getByName("debug")
       }
-      isMinifyEnabled = true
-      isShrinkResources = true
-      proguardFiles(
-        getDefaultProguardFile("proguard-android-optimize.txt"),
-        "proguard-rules.pro",
-      )
+      // No R8: Rust calls Java entry points by name over JNI (e.g. GpuiPathPicker.openFiles),
+      // which R8 cannot see and strips (NS-000050).
+      isMinifyEnabled = false
       // Requires a Rust build with symbols (Cargo profile "android-release").
       // AGP strips the packaged .so and puts symbols in the AAB metadata for Play.
       ndk {

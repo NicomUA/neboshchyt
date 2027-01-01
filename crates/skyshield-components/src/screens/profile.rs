@@ -4,8 +4,8 @@ use crate::gui_theme::{GuiPalette, accent_soft, border_strong};
 use crate::mission_assets;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-  AnyElement, App, AppContext, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-  Styled, Window, div, px, rgb, rgba,
+  AnyElement, App, AppContext, Entity, Focusable, FontWeight, InteractiveElement, IntoElement,
+  ParentElement, Styled, Window, div, px, rgb, rgba,
 };
 use gpui_kit::component::input::InputState;
 use rust_i18n::t;
@@ -40,6 +40,12 @@ impl ProfileFormState {
       busy: false,
       status_message: None,
     }
+  }
+
+  pub fn has_focused_input(&self, window: &Window, cx: &App) -> bool {
+    self.callsign_input.focus_handle(cx).is_focused(window)
+      || self.restore_code_input.focus_handle(cx).is_focused(window)
+      || self.restore_key_input.focus_handle(cx).is_focused(window)
   }
 }
 

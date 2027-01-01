@@ -232,6 +232,11 @@ impl FeedbackScreen {
     self.capturing
   }
 
+  pub fn has_focused_input(&self, window: &Window, cx: &App) -> bool {
+    self.message.focus_handle(cx).is_focused(window)
+      || self.contact.focus_handle(cx).is_focused(window)
+  }
+
   /// Requests navigation away; emits `Close` only after any unsaved changes are discarded.
   /// A pending request or file picker blocks navigation; a second back dismisses confirmation.
   pub fn request_close(&mut self, cx: &mut Context<Self>) {
