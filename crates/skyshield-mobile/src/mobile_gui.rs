@@ -1226,6 +1226,7 @@ impl Render for MobileSkyShield {
         },
         |this, _, cx| {
           this.dev_screen.close();
+          this.daily_done_modal = false;
           this.app.transition = None;
           this.app.screen = Screen::Splash;
           this.splash_frame = None;
