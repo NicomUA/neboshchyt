@@ -41,21 +41,28 @@ public class GpuiInputActivity extends NativeActivity {
                 addContentView(input, new ViewGroup.LayoutParams(1, 1));
             }
             input.reset(session);
-            int type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
-            switch (keyboardType) {
-                case 1: type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; break;
-                case 2: type = InputType.TYPE_CLASS_PHONE; break;
-                case 3: type = InputType.TYPE_CLASS_NUMBER; break;
-                case 4: type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI; break;
-                case 5: type = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL; break;
-            }
-            input.setInputType(type);
+            input.setInputType(inputTypeFor(keyboardType));
             input.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
             input.requestFocus();
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             imm.restartInput(input);
             imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
         });
+    }
+
+    static int inputTypeFor(int keyboardType) {
+        switch (keyboardType) {
+            case 1: return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+            case 2: return InputType.TYPE_CLASS_PHONE;
+            case 3: return InputType.TYPE_CLASS_NUMBER;
+            case 4: return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+            case 5: return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+            default:
+                return InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        }
     }
 
     public void gpuiHideKeyboard(long session) {
@@ -74,6 +81,18 @@ public class GpuiInputActivity extends NativeActivity {
             input.reset(session);
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).restartInput(input);
         });
+    }
+
+    /** Hide the soft keyboard and clear proxy focus when visible. */
+    protected boolean hideSoftKeyboard() {
+        if (input == null) return false;
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        }
+        input.clearFocus();
+        input.notifyDismissed();
+        return true;
     }
 
     /** Report that the soft keyboard closed (e.g. nav-bar down arrow or gesture back). */

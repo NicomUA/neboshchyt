@@ -523,6 +523,10 @@ public final class MainActivity extends GpuiInputActivity {
   }
 
   private void requestBack() {
+    if (lastImeVisible && hideSoftKeyboard()) {
+      lastImeVisible = false;
+      return;
+    }
     long pressedAt = SystemClock.elapsedRealtime();
     long generation = backLifecycle.generation();
     if (backLifecycle.accepts(generation)) {
@@ -536,6 +540,10 @@ public final class MainActivity extends GpuiInputActivity {
       long pressedAt = SystemClock.elapsedRealtime();
       long generation = backLifecycle.generation();
       runOnUiThread(() -> {
+        if (lastImeVisible && hideSoftKeyboard()) {
+          lastImeVisible = false;
+          return;
+        }
         if (backLifecycle.accepts(generation)) {
           nativeBack(generation, pressedAt);
         }
