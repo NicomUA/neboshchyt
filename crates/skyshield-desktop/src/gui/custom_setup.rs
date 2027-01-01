@@ -69,7 +69,7 @@ impl SkyShieldApp {
               .relative()
               .w_full()
               .child(panel_heading(palette, t!("custom.title").to_string(), back))
-              .child(div().absolute().top_0().right_0().child(share)),
+              .child(div().absolute().top(px(3.0)).right_0().child(share)),
           )
           .children(
             CustomField::ALL

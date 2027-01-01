@@ -363,6 +363,7 @@ impl MobileSkyShield {
   }
 
   fn copy_share_text(&mut self, text: String, cx: &mut Context<Self>) {
+    let _ = crate::clipboard::copy_text(&text);
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
     self.copied_at = Some(Instant::now());
     cx.notify();
