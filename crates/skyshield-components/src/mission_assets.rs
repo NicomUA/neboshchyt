@@ -1427,10 +1427,11 @@ fn paint_home_hero_wings(
       panel_dark,
     );
     paint_rect(window, x0 + 2.0, desk_top_y, w - 4.0, 2.0, bezel_hi);
-    // Lower wrist-rest surface.
+    // Lower wrist-rest surface with crisp bottom trim aligned to the hero bottom edge.
     paint_rect(window, x0, desk_mid_y, w, desk_lower_h, desk_lip);
     paint_rect(window, x0 + 1.0, desk_mid_y, w - 2.0, 2.0, desk_top);
-    paint_rect(window, x0, desk_bot_y - 4.0, w, 4.0, desk_base);
+    paint_rect(window, x0, desk_bot_y - 2.0, w, 2.0, desk_base);
+    paint_rect(window, x0, desk_bot_y - 1.0, w, 1.0, bezel_outer);
     if is_left {
       paint_rect(window, x0, desk_mid_y, 2.0, desk_lower_h, bezel_outer);
       paint_rect(

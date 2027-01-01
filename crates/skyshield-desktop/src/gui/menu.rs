@@ -37,6 +37,7 @@ impl SkyShieldApp {
       .flex_none()
       .w_full()
       .pt(px(mission_assets::MENU_BRAND_TOP))
+      .mb(px(-2.0))
       .flex()
       .flex_col()
       .items_center()
