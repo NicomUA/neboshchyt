@@ -824,15 +824,6 @@ impl Render for SkyShieldApp {
     }
     let now = Instant::now();
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
-    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
-    if menu_on_screen {
-      self.menu_frame.get_or_insert(now);
-    } else {
-      self.menu_frame = None;
-    }
-    if menu_on_screen && !reduced_motion {
-      window.request_animation_frame();
-    }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       if skyshield_core::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
         self
@@ -845,6 +836,16 @@ impl Render for SkyShieldApp {
         });
         window.request_animation_frame();
       }
+    }
+    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
+    if menu_on_screen {
+      self.menu_frame.get_or_insert(now);
+    } else {
+      self.menu_frame = None;
+    }
+    if menu_on_screen && !reduced_motion {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+      window.request_animation_frame();
     }
     if matches!(self.app.screen, Screen::Menu { .. }) && self.app.transition.is_none() {
       if let Some(code) = self.initial_seed.take() {
