@@ -831,7 +831,7 @@ impl Render for SkyShieldApp {
       self.menu_frame = None;
     }
     if menu_on_screen && !reduced_motion {
-      cx.on_next_frame(window, |_, _, cx| cx.notify());
+      window.request_animation_frame();
     }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       if skyshield_core::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
@@ -843,6 +843,7 @@ impl Render for SkyShieldApp {
           this.splash_frame.get_or_insert_with(Instant::now);
           cx.notify();
         });
+        window.request_animation_frame();
       }
     }
     if matches!(self.app.screen, Screen::Menu { .. }) && self.app.transition.is_none() {
@@ -992,6 +993,7 @@ impl Render for SkyShieldApp {
         }
         cx.notify();
       });
+      window.request_animation_frame();
     }
 
     if self.flight.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
