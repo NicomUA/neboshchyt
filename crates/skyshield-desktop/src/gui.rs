@@ -1188,6 +1188,13 @@ impl Render for SkyShieldApp {
           this.dev_screen.close();
           cx.notify();
         },
+        |this, _, cx| {
+          this.dev_screen.close();
+          this.app.transition = None;
+          this.app.screen = Screen::Splash;
+          this.splash_frame = None;
+          cx.notify();
+        },
         |this| &mut this.toasts,
         |this| &mut this.dev_screen,
       ));
