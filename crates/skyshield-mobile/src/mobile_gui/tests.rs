@@ -1910,3 +1910,33 @@ fn home_profile_matches_panel_heading_button_top(cx: &mut gpui::TestAppContext) 
   );
   let _ = std::fs::remove_dir_all(dir);
 }
+
+#[gpui::test]
+fn home_scroll_does_not_overflow_when_cards_fit(cx: &mut gpui::TestAppContext) {
+  use super::MobileSkyShield;
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("home-scroll-no-overflow");
+  // Viewport height leaves ~6px below the last card after header + bottom chrome.
+  let viewport = size(px(393.0), px(804.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let app = test_state(settings, stats);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(cx, |game, _, _| {
+      let max_offset = game.menu_scroll.max_offset().y;
+      assert_eq!(
+        max_offset,
+        px(0.0),
+        "home scroll should not overflow when all cards fit; max_offset.y = {max_offset:?}"
+      );
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}

@@ -460,7 +460,6 @@ impl MobileSkyShield {
       .items_center()
       .px(px(12.0))
       .pt(px(mission_assets::MENU_TOP))
-      .pb(px(16.0))
       .child(content);
     let content = div()
       .flex_1()
