@@ -1983,6 +1983,139 @@ pub fn flying_brand(palette: GuiPalette, progress: f32, (width, height): (f32, f
     .into_any_element()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SplashPhase {
+  Initializing,
+  Calibrating,
+  Ready,
+}
+
+fn splash_phase(elapsed: Option<Duration>, reduced_motion: bool) -> SplashPhase {
+  if reduced_motion {
+    return SplashPhase::Ready;
+  }
+  let ms = elapsed.map_or(0, |time| time.as_millis());
+  if ms >= 580 {
+    SplashPhase::Ready
+  } else if ms >= 320 {
+    SplashPhase::Calibrating
+  } else {
+    SplashPhase::Initializing
+  }
+}
+
+fn paint_splash_radar(
+  window: &mut Window,
+  bounds: Bounds<gpui_kit::Pixels>,
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  reduced_motion: bool,
+) {
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  if w <= 0.0 || h <= 0.0 {
+    return;
+  }
+  let cx = f32::from(bounds.origin.x) + w * 0.5;
+  let cy = f32::from(bounds.origin.y) + h * 0.5;
+  let full_r = w.min(h) * 0.45;
+  let sec = elapsed.map_or(0.0, |time| time.as_secs_f32());
+  let ring_in = if reduced_motion {
+    1.0
+  } else {
+    ease_out_cubic((sec / 0.30).clamp(0.0, 1.0))
+  };
+  let ring_scale = 0.28 + 0.72 * ring_in;
+  let r = full_r * ring_scale;
+  let accent = rgb(palette.accent);
+  let warm = rgb(palette.warm);
+  let sweep = if reduced_motion {
+    -std::f32::consts::FRAC_PI_4
+  } else {
+    (-std::f32::consts::FRAC_PI_2 + (sec / 0.90) * std::f32::consts::TAU)
+      .rem_euclid(std::f32::consts::TAU)
+  };
+
+  paint_radar_sweep(
+    window,
+    cx,
+    cy,
+    r - 1.0,
+    sweep - 0.65,
+    accent.opacity(0.18).into(),
+  );
+  paint_radar_sweep(
+    window,
+    cx,
+    cy,
+    r - 1.0,
+    sweep - 0.28,
+    accent.opacity(0.12).into(),
+  );
+
+  let mut cross = PathBuilder::stroke(px(1.0));
+  cross.move_to(point(px(cx - full_r * ring_in), px(cy)));
+  cross.line_to(point(px(cx + full_r * ring_in), px(cy)));
+  cross.move_to(point(px(cx), px(cy - full_r * ring_in)));
+  cross.line_to(point(px(cx), px(cy + full_r * ring_in)));
+  if let Ok(path) = cross.build() {
+    window.paint_path(path, accent.opacity(0.32 * ring_in));
+  }
+
+  paint_ring_width(window, cx, cy, r * 0.34, 1.0, accent.opacity(0.38).into());
+  paint_ring_width(window, cx, cy, r * 0.67, 1.0, accent.opacity(0.38).into());
+  paint_ring_width(window, cx, cy, r, 2.2, accent.into());
+
+  let mut ticks = PathBuilder::stroke(px(1.8));
+  for i in 0..12 {
+    let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+    let (ca, sa) = (a.cos(), a.sin());
+    ticks.move_to(point(px(cx + (r - 4.5) * ca), px(cy + (r - 4.5) * sa)));
+    ticks.line_to(point(px(cx + (r + 2.2) * ca), px(cy + (r + 2.2) * sa)));
+  }
+  if let Ok(path) = ticks.build() {
+    window.paint_path(path, accent);
+  }
+
+  let mut beam = PathBuilder::stroke(px(2.0));
+  beam.move_to(point(px(cx), px(cy)));
+  beam.line_to(point(
+    px(cx + (r - 1.0) * sweep.cos()),
+    px(cy + (r - 1.0) * sweep.sin()),
+  ));
+  if let Ok(path) = beam.build() {
+    window.paint_path(path, accent);
+  }
+
+  for (angle, dist, is_warm, sz, show_at) in [
+    (-0.52_f32, 0.56_f32, true, 5.0_f32, 0.16_f32),
+    (2.32, 0.64, false, 4.0, 0.36),
+  ] {
+    if !reduced_motion && sec < show_at {
+      continue;
+    }
+    let pulse = if reduced_motion {
+      1.0
+    } else {
+      let diff = (sweep - angle).rem_euclid(std::f32::consts::TAU);
+      (-diff * 1.1).exp().max(0.35)
+    };
+    let bx = cx + angle.cos() * (full_r * dist);
+    let by = cy + angle.sin() * (full_r * dist);
+    let col = if is_warm { warm } else { accent };
+    paint_rect(
+      window,
+      bx - sz * 0.5,
+      by - sz * 0.5,
+      sz,
+      sz,
+      col.opacity(pulse),
+    );
+  }
+
+  paint_rect(window, cx - 3.5, cy - 3.5, 7.0, 7.0, accent);
+}
+
 pub fn splash(
   palette: GuiPalette,
   elapsed: Option<Duration>,
@@ -1990,8 +2123,15 @@ pub fn splash(
   flying: bool,
   reduced_motion: bool,
 ) -> AnyElement {
+  let phase = splash_phase(elapsed, reduced_motion);
+  let ready = phase == SplashPhase::Ready;
   let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
   let city_elapsed = (!reduced_motion).then(|| elapsed.unwrap_or(Duration::ZERO));
+  let status_label = match phase {
+    SplashPhase::Initializing => t!("splash.initializing"),
+    SplashPhase::Calibrating => t!("splash.calibrating"),
+    SplashPhase::Ready => t!("splash.ready"),
+  };
 
   div()
     .relative()
@@ -2013,21 +2153,61 @@ pub fn splash(
         .child(
           div()
             .opacity(if flying { 0.0 } else { 1.0 })
-            .child(brand(palette, true)),
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(BRAND_GAP))
+            .child(
+              div().size(px(SPLASH_LOGO)).child(
+                canvas(
+                  |_, _, _| (),
+                  move |bounds, _, window, _| {
+                    paint_splash_radar(window, bounds, palette, elapsed, reduced_motion);
+                  },
+                )
+                .size_full(),
+              ),
+            )
+            .child(
+              div()
+                .font_family("Neboshchyt Pixel")
+                .text_size(px(36.0))
+                .line_height(px(BRAND_TITLE_HEIGHT))
+                .text_color(rgb(palette.foreground))
+                .child(skyshield_locales::app_name()),
+            ),
         )
-        .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
-          let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
-            0 => 1.0,
-            1 => 0.7,
-            2 => 0.45,
-            _ => 0.22,
-          });
+        .child(
           div()
-            .w(px(12.0))
-            .h(px(LOADING_HEIGHT))
-            .rounded(px(2.0))
-            .bg(rgb(palette.accent).opacity(opacity))
-        }))),
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
+              let (color, opacity) = if ready {
+                (palette.win, 1.0)
+              } else {
+                let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
+                  0 => 1.0,
+                  1 => 0.72,
+                  2 => 0.44,
+                  _ => 0.22,
+                });
+                (palette.accent, opacity)
+              };
+              div()
+                .w(px(12.0))
+                .h(px(LOADING_HEIGHT))
+                .rounded(px(2.0))
+                .bg(rgb(color).opacity(opacity))
+            })))
+            .child(
+              div()
+                .text_size(px(13.0))
+                .text_color(rgb(if ready { palette.win } else { palette.muted }))
+                .child(status_label.to_string()),
+            ),
+        ),
     )
     .into_any_element()
 }
