@@ -862,29 +862,17 @@ impl Render for MobileSkyShield {
     }
     let now = Instant::now();
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
-    if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
-      if skyshield_core::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
-        self
-          .app
-          .begin_transition(Screen::Menu { selected: 0 }, false);
-      } else if self.splash_frame.is_none() || !reduced_motion {
-        cx.on_next_frame(window, |this, _, cx| {
-          this.splash_frame.get_or_insert_with(Instant::now);
-          cx.notify();
-        });
-        window.request_animation_frame();
-      }
-    }
-    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
-    if menu_on_screen {
-      self.menu_frame.get_or_insert(now);
-    } else {
-      self.menu_frame = None;
-    }
-    if menu_on_screen && !reduced_motion && self.app.transition.is_none() {
-      cx.on_next_frame(window, |_, _, cx| cx.notify());
-      window.request_animation_frame();
-    }
+    mission_assets::tick_splash_and_menu(
+      &mut self.app,
+      self.splash_frame,
+      &mut self.menu_frame,
+      now,
+      !self.loading,
+      reduced_motion,
+      window,
+      cx,
+      |this| &mut this.splash_frame,
+    );
     if self.app.mission_needs_start() {
       let mission_id = self.app.mission().map(|mission| mission.id());
       cx.on_next_frame(window, move |this, _, cx| {

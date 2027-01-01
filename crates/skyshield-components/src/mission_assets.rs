@@ -2134,6 +2134,41 @@ fn paint_splash_radar(
   );
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn tick_splash_and_menu<V: 'static>(
+  app: &mut skyshield_core::app::AppState,
+  splash_frame: Option<Instant>,
+  menu_frame: &mut Option<Instant>,
+  now: Instant,
+  loaded: bool,
+  reduced_motion: bool,
+  window: &mut Window,
+  cx: &mut gpui::Context<V>,
+  splash_frame_mut: impl Fn(&mut V) -> &mut Option<Instant> + 'static,
+) {
+  if matches!(app.screen, skyshield_core::app::Screen::Splash) && app.transition.is_none() {
+    if skyshield_core::app::splash_ready(splash_frame, now, loaded, reduced_motion) {
+      app.begin_transition(skyshield_core::app::Screen::Menu { selected: 0 }, false);
+    } else if splash_frame.is_none() || !reduced_motion {
+      cx.on_next_frame(window, move |this, _, cx| {
+        splash_frame_mut(this).get_or_insert_with(Instant::now);
+        cx.notify();
+      });
+      window.request_animation_frame();
+    }
+  }
+  let menu_on_screen = matches!(app.screen, skyshield_core::app::Screen::Menu { .. });
+  if menu_on_screen {
+    menu_frame.get_or_insert(now);
+  } else {
+    *menu_frame = None;
+  }
+  if menu_on_screen && !reduced_motion && app.transition.is_none() {
+    cx.on_next_frame(window, |_, _, cx| cx.notify());
+    window.request_animation_frame();
+  }
+}
+
 pub fn splash(
   palette: GuiPalette,
   elapsed: Option<Duration>,
