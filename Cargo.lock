@@ -6992,7 +6992,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-cli"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "ratatui",
  "rust-i18n",
@@ -7005,7 +7005,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-components"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "ab_glyph",
  "block2 0.6.2",
@@ -7032,7 +7032,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-core"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "libloading",
@@ -7047,7 +7047,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-desktop"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "clap",
  "gpui-kit",
@@ -7065,7 +7065,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-game-android"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -7084,7 +7084,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-locales"
-version = "0.5.8"
+version = "0.6.0"
 dependencies = [
  "rust-i18n",
  "serde",
