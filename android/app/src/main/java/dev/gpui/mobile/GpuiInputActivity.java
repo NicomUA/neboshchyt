@@ -58,7 +58,10 @@ public class GpuiInputActivity extends NativeActivity {
             case 4: return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
             case 5: return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
             default:
-                return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+                return InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
         }
     }
 
@@ -99,10 +102,88 @@ public class GpuiInputActivity extends NativeActivity {
         }
     }
 
+    interface ImeSink {
+        void send(int kind, String text, int start, int end);
+    }
+
+    /**
+     * Tracks committed text in InputProxy so it never clears EditText between words.
+     * Clearing EditText resets Gboard's caps/decoder state and hides surrounding text.
+     */
+    static final class ImeSync {
+        private String committed = "";
+        private boolean marked;
+
+        boolean isMarked() { return marked; }
+
+        void reset() {
+            committed = "";
+            marked = false;
+        }
+
+        void sync(String text, int compStart, int compEnd, int selStart, int selEnd, ImeSink sink) {
+            boolean composing = compStart >= 0 && compEnd >= compStart && compEnd <= text.length();
+            if (composing) {
+                String prefix = text.substring(0, compStart);
+                // Extend the marked span to the end so Rust's cursor stays at buffer end.
+                String composingTail = text.substring(compStart);
+                int relStart = clamp(selStart - compStart, 0, composingTail.length());
+                int relEnd = clamp(selEnd - compStart, 0, composingTail.length());
+                if (!prefix.equals(committed)) {
+                    if (marked) {
+                        sink.send(1, "", 0, 0);
+                        marked = false;
+                    }
+                    syncCommitted(prefix, sink);
+                }
+                sink.send(0, composingTail, relStart, relEnd);
+                marked = true;
+                return;
+            }
+            if (marked) {
+                if (text.startsWith(committed)) {
+                    String replacement = text.substring(committed.length());
+                    sink.send(1, replacement, replacement.length(), replacement.length());
+                    committed = text;
+                    marked = false;
+                    return;
+                }
+                sink.send(1, "", 0, 0);
+                marked = false;
+            }
+            syncCommitted(text, sink);
+        }
+
+        private void syncCommitted(String target, ImeSink sink) {
+            int common = commonPrefixLength(committed, target);
+            int deleteCount = committed.length() - common;
+            if (deleteCount > 0) {
+                sink.send(2, "", deleteCount, 0);
+            }
+            if (common < target.length()) {
+                String insert = target.substring(common);
+                sink.send(1, insert, insert.length(), insert.length());
+            }
+            committed = target;
+        }
+
+        private static int commonPrefixLength(String a, String b) {
+            int limit = Math.min(a.length(), b.length());
+            int i = 0;
+            while (i < limit && a.charAt(i) == b.charAt(i)) i++;
+            if (i > 0 && Character.isHighSurrogate(a.charAt(i - 1))) i--;
+            return i;
+        }
+
+        private static int clamp(int value, int min, int max) {
+            return Math.max(min, Math.min(max, value));
+        }
+    }
+
     private final class InputProxy extends EditText {
         private long session;
         private int depth;
-        private boolean marked;
+        private final ImeSync sync = new ImeSync();
 
         InputProxy() {
             super(GpuiInputActivity.this);
@@ -118,7 +199,7 @@ public class GpuiInputActivity extends NativeActivity {
         }
 
         @Override public boolean onKeyDown(int code, KeyEvent event) {
-            if (code == KeyEvent.KEYCODE_DEL && getText().length() == 0 && !marked) {
+            if (code == KeyEvent.KEYCODE_DEL && getText().length() == 0 && !sync.isMarked()) {
                 nativeIme(session, 3, "", 1, 0);
                 return true;
             }
@@ -128,7 +209,7 @@ public class GpuiInputActivity extends NativeActivity {
         void reset(long nextSession) {
             depth++;
             getText().clear();
-            marked = false;
+            sync.reset();
             session = nextSession;
             depth = 0;
         }
@@ -140,18 +221,12 @@ public class GpuiInputActivity extends NativeActivity {
         private void endEdit() {
             if (--depth != 0) return;
             Editable text = getText();
-            boolean composing = BaseInputConnection.getComposingSpanStart(text) >= 0;
-            if (composing || marked || text.length() > 0) {
-                nativeIme(session, composing ? 0 : 1, text.toString(),
-                        Math.max(0, Selection.getSelectionStart(text)),
-                        Math.max(0, Selection.getSelectionEnd(text)));
-                marked = composing;
-                if (!composing) {
-                    depth++;
-                    text.clear();
-                    depth--;
-                }
-            }
+            int compStart = BaseInputConnection.getComposingSpanStart(text);
+            int compEnd = BaseInputConnection.getComposingSpanEnd(text);
+            int selStart = Math.max(0, Selection.getSelectionStart(text));
+            int selEnd = Math.max(0, Selection.getSelectionEnd(text));
+            sync.sync(text.toString(), compStart, compEnd, selStart, selEnd,
+                    (kind, value, start, end) -> nativeIme(session, kind, value, start, end));
         }
 
         @Override public boolean onKeyPreIme(int code, KeyEvent event) {
@@ -209,7 +284,7 @@ public class GpuiInputActivity extends NativeActivity {
                 }
                 @Override public boolean deleteSurroundingText(int before, int after) {
                     if (connectionSession != session) return false;
-                    if (getText().length() == 0 && !marked) {
+                    if (getText().length() == 0 && !sync.isMarked()) {
                         nativeIme(session, 2, "", before, after);
                         return true;
                     }
@@ -219,7 +294,7 @@ public class GpuiInputActivity extends NativeActivity {
                 }
                 @Override public boolean deleteSurroundingTextInCodePoints(int before, int after) {
                     if (connectionSession != session) return false;
-                    if (getText().length() == 0 && !marked) {
+                    if (getText().length() == 0 && !sync.isMarked()) {
                         nativeIme(session, 3, "", before, after);
                         return true;
                     }
